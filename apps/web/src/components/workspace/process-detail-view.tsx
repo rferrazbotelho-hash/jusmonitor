@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import {
+  buildJusbrasilJurisprudenceUrl,
+  buildJusbrasilProcessUrl,
+} from "@jusmonitor/shared";
+import {
   jusApi,
   type ApiAttendanceRecord,
   type ApiDeadlineRecord,
@@ -21,8 +25,10 @@ import {
   CheckCircle2,
   CloudDownload,
   DollarSign,
+  ExternalLink,
   FileText,
   History,
+  KeyRound,
   MessageSquare,
   Paperclip,
   Plus,
@@ -48,6 +54,7 @@ interface ProcessDetailViewProps {
   onAttendanceCreated: (att: ApiAttendanceRecord) => void;
   onFinanceCreated: (fin: ApiFinancialRecord) => void;
   onTranslateExcerpt: (excerpt: string) => void;
+  onOpenTokenA3: (process: ApiProcessRecord) => void;
 }
 
 export function ProcessDetailView({
@@ -66,6 +73,7 @@ export function ProcessDetailView({
   onAttendanceCreated,
   onFinanceCreated,
   onTranslateExcerpt,
+  onOpenTokenA3,
 }: ProcessDetailViewProps) {
   const [subTab, setSubTab] = useState<"resumo" | "atividades" | "historico">("resumo");
 
@@ -229,8 +237,35 @@ export function ProcessDetailView({
           </div>
         </div>
 
-        {/* Botões de Ação no Topo Direito (Fiel à Imagem 5) */}
-        <div className="flex items-center gap-2">
+        {/* Botões de Ação no Topo Direito (Fiel à Imagem 5 + Token A3 & Jusbrasil) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="detail-token-a3-btn"
+            onClick={() => onOpenTokenA3(process)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 cursor-pointer"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            Acessar c/ Token A3 &amp; Baixar Docs
+          </button>
+          <a
+            href={buildJusbrasilProcessUrl(process.cnjNumber)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+          >
+            Jusbrasil
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+          <a
+            href={buildJusbrasilJurisprudenceUrl(process.proceduralClass || process.subject)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:inline-flex"
+          >
+            Jurisprudência
+            <ExternalLink className="h-3 w-3" />
+          </a>
           <button
             type="button"
             data-testid="process-detail-back"

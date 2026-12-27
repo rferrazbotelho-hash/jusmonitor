@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  buildJusbrasilProcessUrl,
   buildValidCnjNumber,
   parseCnjNumber,
   type CountingRegime,
@@ -17,13 +18,16 @@ import { formatDateBr } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  ExternalLink,
   FileSpreadsheet,
+  KeyRound,
   ListFilter,
   Plus,
   Printer,
   RefreshCw,
   Rss,
   Search,
+  Sparkles,
   Star,
   Tag,
   X,
@@ -35,6 +39,8 @@ interface ProcessesTableViewProps {
   onSelectProcess: (process: ApiProcessRecord) => void;
   onProcessCreated: (process: ApiProcessRecord) => void;
   onProcessUpdated: (process: ApiProcessRecord) => void;
+  onOpenAutoSearch: () => void;
+  onOpenTokenA3: (process: ApiProcessRecord) => void;
   onOpenOabSearch: () => void;
   onOpenReport: () => void;
 }
@@ -45,6 +51,8 @@ export function ProcessesTableView({
   onSelectProcess,
   onProcessCreated,
   onProcessUpdated,
+  onOpenAutoSearch,
+  onOpenTokenA3,
   onOpenOabSearch,
   onOpenReport,
 }: ProcessesTableViewProps) {
@@ -194,7 +202,17 @@ export function ProcessesTableView({
           Processos e casos
         </h2>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="btn-auto-search"
+            onClick={onOpenAutoSearch}
+            title="Busca automática de processos em todos os sistemas (CNJ, DataJud, Jusbrasil, PJe/eproc/e-SAJ)"
+            className="flex h-9 items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+          >
+            <Sparkles className="h-4 w-4 text-emerald-700" />
+            <span>Busca automática</span>
+          </button>
           <button
             type="button"
             onClick={onOpenReport}
@@ -214,7 +232,7 @@ export function ProcessesTableView({
           <button
             type="button"
             onClick={onOpenOabSearch}
-            title="Buscar processos protocolados por OAB"
+            title="Buscar processos protocolados por OAB / Jusbrasil"
             className="flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
           >
             <RefreshCw className="h-4 w-4" />
@@ -305,6 +323,7 @@ export function ProcessesTableView({
               <th className="py-3 pr-4">CLIENTE / PASTA</th>
               <th className="py-3 pr-4">AÇÃO / FORO</th>
               <th className="py-3 pr-4">ÚLT. MOV</th>
+              <th className="py-3 pr-4 text-right">PORTAL A3 / JUSBRASIL</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -392,13 +411,38 @@ export function ProcessesTableView({
                   <td className="py-4 pr-4 align-top whitespace-nowrap font-medium text-slate-700">
                     {formatDateBr(proc.lastScannedAt)}
                   </td>
+
+                  <td className="py-4 pr-4 align-top text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="row-token-a3-btn"
+                        onClick={() => onOpenTokenA3(proc)}
+                        title="Acessar processo via site oficial com Token A3 e baixar documentos"
+                        className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        Token A3
+                      </button>
+                      <a
+                        href={buildJusbrasilProcessUrl(proc.cnjNumber)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Abrir processo diretamente no Jusbrasil"
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        Jusbrasil
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </td>
                 </tr>
               );
             })}
 
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-12 text-center text-slate-500">
+                <td colSpan={6} className="py-12 text-center text-slate-500">
                   Nenhum processo encontrado para os filtros aplicados.
                 </td>
               </tr>

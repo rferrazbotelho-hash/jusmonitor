@@ -4,7 +4,7 @@ Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 
 
 ---
 
-## Acesso, Integração OAB com Confirmação de Nome e Hub de Documentos (v1.2.0)
+## Acesso, Integração OAB, Busca Multi-Sistemas, Token A3 & Jusbrasil (v1.3.0)
 
 1. **Autenticação (E-mail e Senha + Usuário Master):**
    - Tela de Login e Cadastro (`apps/web/src/components/workspace/login-screen.tsx`) com acesso padrão imediato:
@@ -19,6 +19,13 @@ Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 
    - **Upload real de documentos** com campo **"Do que se trata este documento?"**, categoria, vínculo opcional a processo CNJ e download direto.
    - **Modelos de Contratos:** Honorários Advocatícios Geral, Êxito (*Ad Exitum*), Consultoria Mensal (*Retainer*) e Distrato — preenchidos automaticamente com a OAB ativa, editáveis e prontos para baixar em Word (`.doc`), copiar, imprimir ou salvar na pasta da OAB.
    - **Modelos de Documentos para Clientes:** Procuração *Ad Judicia* (Art. 105 CPC), Declaração de Hipossuficiência, Termo de Consentimento LGPD, Recibo de Honorários e Checklist de Documentos Iniciais.
+
+4. **Busca de Processo Automática (Todos os Sistemas):**
+   - Modal completo com 3 modos (*Seleção de tribunal/órgão*, *Pelo número CNJ* e *Em lote pela OAB* em 3 passos) agregando **CNJ DJEN/Comunica PJe**, **DataJud Pública (93 tribunais)**, **Jusbrasil / Digesto API** e portais **PJe, JPE, eproc, SEEU, e-SAJ e PROJUDI**, com importação em lote para a listagem.
+5. **Acesso ao Processo via Site com Token A3 (Download de Documentos):**
+   - Botão dedicado em cada linha da listagem e no detalhe do processo: abre o portal oficial `.jus.br` com autenticação via **Certificado Digital Token A3** (Windows CAPI, PJeOffice ou Agente Desktop `127.0.0.1:43110`), gera dossiê de movimentações DataJud e arquiva o PDF baixado na pasta da OAB com **Trava Anti-Ciência ativa** e **zero persistência de PIN**.
+6. **Integração Jusbrasil / Digesto (`op.digesto.com.br`):**
+   - Cliente REST oficial com Bearer Token + receptor de **Webhook** (`/api/integrations/jusbrasil/webhook`, rastreabilidade SHA-256) + links diretos para processos, OAB, perfil e jurisprudência em toda a listagem.
 
 ---
 
@@ -96,4 +103,4 @@ O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.j
 npm run build:desktop
 ```
 
-Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.2.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.3.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

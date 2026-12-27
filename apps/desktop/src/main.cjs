@@ -32,6 +32,30 @@ function getFreePort() {
   });
 }
 
+const ALLOWED_AGENT_ORIGINS = new Set([
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "https://jusmonitor-zeta.vercel.app",
+  "https://jusmonitor-expert-db3f.vercel.app",
+]);
+
+function isTrustedAgentOrigin(origin) {
+  if (!origin) return false;
+  if (ALLOWED_AGENT_ORIGINS.has(origin)) return true;
+  return /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin);
+}
+
+function isOfficialBrazilianCourtUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith(".jus.br") || host.endsWith(".gov.br");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Sobe o serviço embarcado do Local Agent (127.0.0.1:43110) em modo READ_ONLY_SAFE_MODE = true.
  * Nenhum PIN de Token A3 é salvo em disco, logs ou banco de dados.
@@ -42,6 +66,19 @@ function startEmbeddedLocalAgent() {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Cache-Control", "no-store");
 
+    const origin = req.headers.origin;
+    if (isTrustedAgentOrigin(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    }
+
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/status") {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(
@@ -51,10 +88,47 @@ function startEmbeddedLocalAgent() {
           readOnlySafeMode: READ_ONLY_SAFE_MODE,
           connectors: ["PJE", "JPE", "EPROC", "SEEU", "ESAJ", "PROJUDI"],
           supportedBrazilianCourts: TOTAL_BRAZILIAN_COURTS,
+          tokenA3BridgeReady: true,
           securityNotice:
             "Trava Anti-Ciência ATIVA (READ_ONLY_SAFE_MODE = true). PIN nunca persistido em disco.",
         })
       );
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/agent/token-a3/open-portal") {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        try {
+          const parsedBody = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}");
+          const portalUrl = String(parsedBody.portalUrl || "").trim();
+          if (!isOfficialBrazilianCourtUrl(portalUrl)) {
+            res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(
+              JSON.stringify({
+                error: "BLOCKED_HOST",
+                message: "Somente portais oficiais HTTPS (.jus.br / .gov.br) são permitidos.",
+              })
+            );
+            return;
+          }
+          shell.openExternal(portalUrl);
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(
+            JSON.stringify({
+              opened: true,
+              portalUrl,
+              readOnlySafeMode: READ_ONLY_SAFE_MODE,
+              notice:
+                "Portal oficial aberto com suporte ao Certificado Digital Token A3 (Windows CAPI / PJeOffice).",
+            })
+          );
+        } catch {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ error: "INVALID_JSON" }));
+        }
+      });
       return;
     }
 

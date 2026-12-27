@@ -5,6 +5,7 @@ import {
   BRAZILIAN_COURTS_CATALOG,
   type DeadlineStatus,
   type JudicialSystem,
+  type UnifiedProcessSearchHit,
 } from "@jusmonitor/shared";
 import { authService, type AuthSession } from "@/lib/auth-client";
 import { formatOabKey } from "@/lib/browser-workspace";
@@ -47,6 +48,9 @@ import {
   type OabConfirmPayload,
 } from "@/components/workspace/oab-setup-screen";
 import { DocumentsHub } from "@/components/workspace/documents-hub";
+import { AutoProcessSearchModal } from "@/components/workspace/auto-process-search-modal";
+import { TokenA3Modal } from "@/components/workspace/token-a3-modal";
+import { JusbrasilPanel } from "@/components/workspace/jusbrasil-panel";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
 import { ProcessDetailView } from "@/components/workspace/process-detail-view";
 import {
@@ -160,7 +164,10 @@ export function DashboardClient() {
   const [activeNav, setActiveNav] = useState<NavSection>("inicio");
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
   const [agendaSubTab, setAgendaSubTab] = useState<"compromissos" | "calculadora">("compromissos");
-  const [pubSubTab, setPubSubTab] = useState<"oab" | "intimacoes">("oab");
+  const [pubSubTab, setPubSubTab] = useState<"oab" | "jusbrasil" | "intimacoes">("oab");
+
+  const [autoSearchOpen, setAutoSearchOpen] = useState(false);
+  const [tokenA3Process, setTokenA3Process] = useState<ApiProcessRecord | null>(null);
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [selectedSystem, setSelectedSystem] = useState<JudicialSystem | "ALL">("ALL");
@@ -361,6 +368,38 @@ export function DashboardClient() {
     const fresh = await jusApi.resetDemoData();
     applySnapshot(fresh);
     setSelectedProcessId(null);
+  };
+
+  const handleImportAutoSearchHits = async (
+    hits: UnifiedProcessSearchHit[]
+  ): Promise<number> => {
+    let importedCount = 0;
+    const newlyCreated: ApiProcessRecord[] = [];
+    for (const hit of hits) {
+      try {
+        const created = await jusApi.createProcess({
+          cnjNumber: hit.cnjNumber,
+          system: hit.system,
+          court: hit.courtAcronym,
+          courtUnit: hit.courtUnit,
+          proceduralClass: hit.proceduralClass,
+          subject: hit.subject,
+          partiesSummary: hit.partiesSummary,
+          countingRegime: hit.countingRegime,
+          responsibleLawyer: activeOabLabel
+            ? `${activeLawyerDisplayName} (${activeOabLabel})`
+            : activeLawyerDisplayName,
+        });
+        newlyCreated.push(created);
+        importedCount += 1;
+      } catch {
+        // já existente na carteira
+      }
+    }
+    if (newlyCreated.length > 0) {
+      setProcesses((prev) => [...newlyCreated, ...prev]);
+    }
+    return importedCount;
   };
 
   // Tela de carregamento inicial
@@ -1111,6 +1150,7 @@ export function DashboardClient() {
                     setTranslatorSeedText(excerpt);
                     navigateTo("contatos");
                   }}
+                  onOpenTokenA3={(proc) => setTokenA3Process(proc)}
                 />
               ) : (
                 <ProcessesTableView
@@ -1123,8 +1163,10 @@ export function DashboardClient() {
                       prev.map((p) => (p.id === updated.id ? updated : p))
                     )
                   }
+                  onOpenAutoSearch={() => setAutoSearchOpen(true)}
+                  onOpenTokenA3={(proc) => setTokenA3Process(proc)}
                   onOpenOabSearch={() => {
-                    setPubSubTab("oab");
+                    setPubSubTab("jusbrasil");
                     navigateTo("publicacoes");
                   }}
                   onOpenReport={() => setReportOpen(true)}
@@ -1159,6 +1201,18 @@ export function DashboardClient() {
                     </button>
                     <button
                       type="button"
+                      data-testid="pub-subtab-jusbrasil"
+                      onClick={() => setPubSubTab("jusbrasil")}
+                      className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
+                        pubSubTab === "jusbrasil"
+                          ? "bg-white text-emerald-800 shadow-2xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Integração Jusbrasil
+                    </button>
+                    <button
+                      type="button"
                       data-testid="pub-subtab-intimacoes"
                       onClick={() => setPubSubTab("intimacoes")}
                       className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
@@ -1178,6 +1232,15 @@ export function DashboardClient() {
                     initialOabNumber={profile.oabNumber}
                     initialUf={profile.oabUf}
                     onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
+                  />
+                ) : pubSubTab === "jusbrasil" ? (
+                  <JusbrasilPanel
+                    initialOabNumber={profile.oabNumber}
+                    initialUf={profile.oabUf}
+                    lawyerName={activeLawyerDisplayName}
+                    existingProcesses={scopedProcesses}
+                    onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
+                    onOpenTokenA3={(proc) => setTokenA3Process(proc)}
                   />
                 ) : (
                   <section className="space-y-4">
@@ -1392,6 +1455,29 @@ export function DashboardClient() {
           onConfirm={handleConfigureOab}
         />
       )}
+
+      {/* Modal Busca de Processo Automática (Seleção Tribunal / CNJ / Lote OAB) */}
+      <AutoProcessSearchModal
+        open={autoSearchOpen}
+        initialOabNumber={profile.oabNumber}
+        initialUf={profile.oabUf}
+        existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
+        onClose={() => setAutoSearchOpen(false)}
+        onImportProcesses={handleImportAutoSearchHits}
+        onOpenTokenA3={(proc) => {
+          setAutoSearchOpen(false);
+          setTokenA3Process(proc);
+        }}
+      />
+
+      {/* Modal Acesso ao Processo via Site com Token A3 + Download de Documentos */}
+      <TokenA3Modal
+        process={tokenA3Process}
+        activeOabLabel={activeOabLabel}
+        lawyerName={activeLawyerDisplayName}
+        onClose={() => setTokenA3Process(null)}
+        onDocumentSaved={(doc) => setDocuments((prev) => [doc, ...prev])}
+      />
 
       {/* Modal Relatório A4 (filtrado pela OAB ativa!) */}
       <ReportModal

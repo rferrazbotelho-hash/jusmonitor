@@ -191,9 +191,32 @@ async function runTestsForDevice(browser, device) {
     console.log(`  ✓ Teste 2 (Upload c/ descrição + Contratos + Modelos Clientes + Isolamento por OAB) PASSOU`);
 
     // ---------------------------------------------------------
-    // TESTE 3: Processos (Tabela + Detalhe + Tarefa) + Calculadora + Contatos LGPD + Logout
+    // TESTE 3: Busca Automática Multi-Sistemas + Token A3 (Download/Anexo Docs) + Jusbrasil + Processos + Calculadora + Logout
     // ---------------------------------------------------------
     await clickNav(page, "processos", device);
+
+    // 3A. Busca Automática Multi-Sistemas (3 passos Em lote pela OAB)
+    await page.getByTestId("btn-auto-search").click();
+    await page.getByTestId("auto-oab-input").fill("148359");
+    await page.getByTestId("auto-uf-select").selectOption("MG");
+    await page.getByTestId("auto-step1-next").click();
+    await page.getByTestId("auto-step2-next").click();
+    await page.getByTestId("auto-search-execute-btn").click();
+    await page.getByText(/processo\(s\) encontrado\(s\)/i).waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "Fechar busca automática" }).click();
+
+    // 3B. Acesso ao processo via site com Token A3 + Arquivar PDF baixado do tribunal
+    await page.getByTestId("row-token-a3-btn").first().click();
+    await page.getByTestId("token-a3-open-portal-btn").waitFor({ state: "visible" });
+    await page.getByTestId("token-a3-attach-file-input").setInputFiles({
+      name: "autos-oficiais-tribunal-a3.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4 Autos baixados com Token A3"),
+    });
+    await page.getByTestId("token-a3-upload-success").waitFor({ state: "visible" });
+    await page.getByRole("button", { name: "Fechar modal Token A3" }).click();
+
+    // 3C. Cadastro manual + Detalhe + Atividade
     await page.getByTestId("btn-novo-processo").click();
     await page.getByRole("button", { name: "Ex. TJSP" }).click();
     await page.getByText("DV OK").waitFor({ state: "visible" });
@@ -202,11 +225,19 @@ async function runTestsForDevice(browser, device) {
     await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
     await page.getByText("Empresa Teste SP × Banco Teste").first().click();
     await page.getByText("Dados do Processo").waitFor({ state: "visible" });
+    await page.getByTestId("detail-token-a3-btn").waitFor({ state: "visible" });
     await page.getByTestId("detail-activity-input").fill("Juntar contrato assinado E2E");
     await page.getByTestId("detail-activity-submit").click();
     await page.getByText("Juntar contrato assinado E2E").waitFor({ state: "visible" });
     await page.getByTestId("process-detail-back").click();
 
+    // 3D. Integração Jusbrasil (Aba Publicações -> Jusbrasil)
+    await clickNav(page, "publicacoes", device);
+    await page.getByTestId("pub-subtab-jusbrasil").click();
+    await page.getByTestId("jusbrasil-search-submit").click();
+    await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });
+
+    // 3E. Calculadora Determinística + Logout
     await clickNav(page, "agenda", device);
     await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();
@@ -215,7 +246,7 @@ async function runTestsForDevice(browser, device) {
     // Logout e validação de retorno à tela de login
     await page.getByTestId("topbar-logout-btn").click();
     await page.getByTestId("login-identifier").waitFor({ state: "visible" });
-    console.log(`  ✓ Teste 3 (Processos + Detalhe + Calculadora + Logout) PASSOU`);
+    console.log(`  ✓ Teste 3 (Busca Automática + Token A3 + Jusbrasil + Processos + Calc + Logout) PASSOU`);
 
     if (consoleErrors.length > 0 || pageErrors.length > 0 || failedRequests.length > 0) {
       throw new Error(

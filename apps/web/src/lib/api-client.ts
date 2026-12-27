@@ -1,5 +1,7 @@
 import {
   calculateDeterministicDeadline,
+  type AutoProcessSearchInput,
+  type AutoProcessSearchResponse,
   type BrazilianUf,
   type CertificateAuthMode,
   type ClientType,
@@ -17,6 +19,8 @@ import {
   type FinancialStatus,
   type IntimationStatus,
   type JudicialSystem,
+  type JusbrasilIntegrationResponse,
+  type JusbrasilSearchInput,
   type LegalEventType,
   type OabSearchInput,
   type OabSearchResponse,
@@ -465,5 +469,117 @@ export const jusApi = {
       method: "POST",
       body: JSON.stringify(body),
     });
+  },
+
+  async autoSearchProcesses(
+    body: AutoProcessSearchInput
+  ): Promise<AutoProcessSearchResponse> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/processes/auto-search`
+      : "/api/processes/auto-search";
+    const savedJbToken = this.getJusbrasilToken();
+    return fetchJson<AutoProcessSearchResponse>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify({
+        ...body,
+        jusbrasilApiToken: body.jusbrasilApiToken || savedJbToken || undefined,
+      }),
+    });
+  },
+
+  async searchJusbrasil(
+    body: JusbrasilSearchInput
+  ): Promise<JusbrasilIntegrationResponse> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/integrations/jusbrasil/search`
+      : "/api/integrations/jusbrasil/search";
+    const savedJbToken = this.getJusbrasilToken();
+    return fetchJson<JusbrasilIntegrationResponse>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify({
+        ...body,
+        apiToken: body.apiToken || savedJbToken || undefined,
+      }),
+    });
+  },
+
+  async testJusbrasilConnection(apiToken?: string): Promise<{
+    ok: boolean;
+    status: "CONNECTED" | "NO_TOKEN" | "UNAUTHORIZED" | "UNAVAILABLE";
+    message: string;
+  }> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/integrations/jusbrasil/test`
+      : "/api/integrations/jusbrasil/test";
+    return fetchJson(targetUrl, {
+      method: "POST",
+      body: JSON.stringify({ apiToken: apiToken ?? this.getJusbrasilToken() }),
+    });
+  },
+
+  getJusbrasilToken(): string {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.localStorage.getItem("jusmonitor_jusbrasil_token_v1") || "";
+    } catch {
+      return "";
+    }
+  },
+
+  setJusbrasilToken(token: string): void {
+    if (typeof window === "undefined") return;
+    try {
+      const trimmed = token.trim();
+      if (trimmed) {
+        window.localStorage.setItem("jusmonitor_jusbrasil_token_v1", trimmed);
+      } else {
+        window.localStorage.removeItem("jusmonitor_jusbrasil_token_v1");
+      }
+    } catch {
+      // ignore storage errors
+    }
+  },
+
+  async probeLocalAgentA3(): Promise<{
+    online: boolean;
+    service?: string;
+    version?: string;
+    readOnlySafeMode?: boolean;
+    connectors?: string[];
+  }> {
+    if (typeof window === "undefined") return { online: false };
+    try {
+      const res = await fetch("http://127.0.0.1:43110/status", {
+        method: "GET",
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) return { online: false };
+      const data = (await res.json()) as {
+        service?: string;
+        version?: string;
+        readOnlySafeMode?: boolean;
+        connectors?: string[];
+      };
+      return { online: true, ...data };
+    } catch {
+      return { online: false };
+    }
+  },
+
+  async openPortalViaLocalAgentA3(params: {
+    portalUrl: string;
+    cnjNumber: string;
+  }): Promise<{ opened: boolean; notice: string }> {
+    const res = await fetch("http://127.0.0.1:43110/agent/token-a3/open-portal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(3000),
+    });
+    const data = (await res.json()) as { opened?: boolean; notice?: string; message?: string };
+    if (!res.ok) {
+      throw new Error(data.message || "Falha ao abrir portal via Agente Local A3.");
+    }
+    return { opened: Boolean(data.opened), notice: data.notice || "Portal aberto via Token A3." };
   },
 };

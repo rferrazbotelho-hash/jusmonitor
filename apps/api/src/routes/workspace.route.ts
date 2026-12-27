@@ -1,4 +1,5 @@
 import {
+  autoProcessSearchInputSchema,
   BRAZILIAN_COURTS_CATALOG,
   createClientInputSchema,
   createDeadlineTaskInputSchema,
@@ -9,11 +10,15 @@ import {
   deadlineStatusPatchSchema,
   financialStatusSchema,
   humanReviewPatchSchema,
+  jusbrasilSearchInputSchema,
   oabSearchInputSchema,
   oabVerifyInputSchema,
   parseCnjNumber,
+  queryJusbrasilIntegration,
+  runAutomaticProcessSearch,
   searchBrazilianCourts,
   searchProcessesByOab,
+  testJusbrasilConnection,
   translateJuridiquesInputSchema,
   verifyOabRegistration,
 } from "@jusmonitor/shared";
@@ -216,6 +221,46 @@ export async function workspaceRoutes(
       });
     }
     return verifyOabRegistration(parsed.data);
+  });
+
+  // Busca automática multi-sistemas (Seleção tribunal, CNJ ou Lote OAB)
+  app.post("/v1/processes/auto-search", async (request, reply) => {
+    const parsed = autoProcessSearchInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "INVALID_AUTO_SEARCH",
+        issues: parsed.error.issues,
+      });
+    }
+    return runAutomaticProcessSearch(parsed.data, {
+      serverJusbrasilToken:
+        process.env.JUSBRASIL_API_KEY || process.env.DIGESTO_API_TOKEN || "",
+    });
+  });
+
+  // Integração Jusbrasil / Digesto API oficial
+  app.post("/v1/integrations/jusbrasil/search", async (request, reply) => {
+    const parsed = jusbrasilSearchInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "INVALID_JUSBRASIL_QUERY",
+        issues: parsed.error.issues,
+      });
+    }
+    return queryJusbrasilIntegration(
+      parsed.data,
+      process.env.JUSBRASIL_API_KEY || process.env.DIGESTO_API_TOKEN || ""
+    );
+  });
+
+  app.post("/v1/integrations/jusbrasil/test", async (request) => {
+    const body = (request.body ?? {}) as { apiToken?: string };
+    return testJusbrasilConnection(
+      body.apiToken ||
+        process.env.JUSBRASIL_API_KEY ||
+        process.env.DIGESTO_API_TOKEN ||
+        ""
+    );
   });
 
   // Tradutor de Juridiquês (estilo Astrea/Jux com conformidade)
