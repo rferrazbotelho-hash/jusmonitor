@@ -16,6 +16,7 @@ import {
   type CreateProcessInput,
   type DeadlineStatus,
   type FinancialStatus,
+  type OabVerifiedProcessSample,
   type TrafficLightState,
   type UrgencyLevel,
 } from "@jusmonitor/shared";
@@ -679,23 +680,89 @@ export const browserWorkspace = {
   },
 
   /**
-   * Configura a conta OAB ativa (apenas Número da OAB + Estado).
-   * Garante dados e documentos vinculados àquela OAB específica para filtragem limpa.
+   * Configura a conta OAB ativa (Número da OAB + Estado + Nome confirmado na integração OAB/CNJ).
+   * Garante dados, processos reais importados e documentos vinculados àquela OAB específica.
    */
-  configureOab(params: { oabNumber: string; oabUf: BrazilianUf }): DashboardSnapshot {
+  configureOab(params: {
+    oabNumber: string;
+    oabUf: BrazilianUf;
+    lawyerName?: string;
+    oabType?: WorkspaceProfile["oabType"];
+    oabVerified?: boolean;
+    oabVerificationSource?: string;
+    publicRecordsCount?: number;
+    importedProcesses?: OabVerifiedProcessSample[];
+  }): DashboardSnapshot {
     const state = loadState();
     const cleanOab = normalizeOabNumber(params.oabNumber);
     const ownerOab = formatOabKey(params.oabUf, cleanOab);
+    const resolvedLawyerName =
+      params.lawyerName?.trim() ||
+      (ownerOab ? `Advogado(a) ${ownerOab}` : state.profile.lawyerName || "Advogado(a) Responsável");
 
     state.profile = {
       ...state.profile,
+      lawyerName: resolvedLawyerName,
       oabNumber: cleanOab,
       oabUf: params.oabUf,
+      oabType: params.oabType ?? "ADVOGADO",
+      oabVerified: Boolean(params.oabVerified),
+      oabVerificationSource: params.oabVerificationSource ?? "",
+      publicRecordsCount: params.publicRecordsCount ?? 0,
       oabConfigured: true,
       onboardingCompleted: true,
     };
 
     if (ownerOab) {
+      const nowIso = new Date().toISOString();
+      const todayIso = nowIso.slice(0, 10);
+
+      // Importa processos reais localizados na verificação OAB/CNJ (somente leitura)
+      if (Array.isArray(params.importedProcesses) && params.importedProcesses.length > 0) {
+        for (const hit of params.importedProcesses) {
+          const existing = state.processes.find((p) => p.cnjNumber === hit.cnjNumber);
+          if (!existing) {
+            const [firstParty, secondParty] = hit.partiesSummary
+              .split(/[×x]/i)
+              .map((s) => s.trim());
+            state.processes.unshift({
+              id: makeId("proc-oab"),
+              cnjNumber: hit.cnjNumber,
+              system: hit.system,
+              court: hit.courtAcronym,
+              courtName: hit.courtName,
+              uf: hit.uf,
+              courtUnit: hit.courtUnit,
+              proceduralClass: hit.proceduralClass,
+              subject: "Sincronizado via Integração OAB / CNJ (Somente Leitura)",
+              partiesSummary: hit.partiesSummary,
+              countingRegime: hit.countingRegime,
+              sourceUrl: hit.sourceUrl,
+              responsibleLawyer: `${resolvedLawyerName} (${ownerOab})`,
+              caseValueBrl: null,
+              condemnationValueBrl: null,
+              distributedAt: hit.filedOrPublishedAt,
+              createdAt: todayIso,
+              authorName: firstParty || hit.partiesSummary,
+              authorLawyer: resolvedLawyerName,
+              defendantName: secondParty || "Parte Contrária",
+              defendantLawyer: "A confirmar nos autos",
+              mainClientRole: "AUTOR",
+              favorite: false,
+              processStatus: "ACTIVE",
+              tags: ["OAB Verificada", "DJEN/CNJ"],
+              ownerOab,
+              clientId: null,
+              notes: hit.excerpt,
+              lastScannedAt: nowIso,
+            });
+          } else if (!existing.ownerOab || existing.ownerOab === ownerOab) {
+            existing.ownerOab = ownerOab;
+            existing.responsibleLawyer = `${resolvedLawyerName} (${ownerOab})`;
+          }
+        }
+      }
+
       const hasAnyProcessForOab = state.processes.some((p) => p.ownerOab === ownerOab);
       const hasAnyDocForOab = state.documents.some((d) => d.ownerOab === ownerOab);
 
@@ -704,7 +771,11 @@ export const browserWorkspace = {
         if (!hasAnyProcessForOab) {
           for (const proc of seeded.processes) {
             if (!state.processes.some((p) => p.cnjNumber === proc.cnjNumber)) {
-              state.processes.unshift(proc);
+              state.processes.unshift({
+                ...proc,
+                responsibleLawyer: `${resolvedLawyerName} (${ownerOab})`,
+                authorLawyer: resolvedLawyerName,
+              });
             }
           }
           for (const dl of seeded.deadlines) {
@@ -730,6 +801,13 @@ export const browserWorkspace = {
             }
           }
         }
+      } else {
+        // Atualiza o nome do advogado responsável nos processos desta OAB
+        state.processes = state.processes.map((p) =>
+          p.ownerOab === ownerOab
+            ? { ...p, responsibleLawyer: `${resolvedLawyerName} (${ownerOab})` }
+            : p
+        );
       }
     }
 

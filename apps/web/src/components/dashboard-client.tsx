@@ -42,7 +42,10 @@ import {
   ClientsAndTranslatorPanel,
 } from "@/components/astrea-modules-panel";
 import { LoginScreen } from "@/components/workspace/login-screen";
-import { OabSetupScreen } from "@/components/workspace/oab-setup-screen";
+import {
+  OabSetupScreen,
+  type OabConfirmPayload,
+} from "@/components/workspace/oab-setup-screen";
 import { DocumentsHub } from "@/components/workspace/documents-hub";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
 import { ProcessDetailView } from "@/components/workspace/process-detail-view";
@@ -297,13 +300,22 @@ export function DashboardClient() {
     setMobileMenuOpen(false);
   };
 
-  const handleConfigureOab = async (params: {
-    oabNumber: string;
-    oabUf: WorkspaceProfile["oabUf"];
-  }) => {
-    const updatedSnapshot = await jusApi.configureOab(params);
+  const handleConfigureOab = async (params: OabConfirmPayload) => {
+    const updatedSnapshot = await jusApi.configureOab({
+      oabNumber: params.oabNumber,
+      oabUf: params.oabUf,
+      lawyerName: params.lawyerName,
+      oabType: params.oabType,
+      oabVerified: params.oabVerified,
+      oabVerificationSource: params.oabVerificationSource,
+      publicRecordsCount: params.publicRecordsCount,
+      importedProcesses: params.importedProcesses,
+    });
     applySnapshot(updatedSnapshot);
     setSelectedProcessId(null);
+    if (params.initialSection) {
+      setActiveNav(params.initialSection);
+    }
     setOabModalOpen(false);
   };
 
@@ -324,11 +336,18 @@ export function DashboardClient() {
     setActiveNav("inicio");
   };
 
+  const activeLawyerDisplayName =
+    profile.lawyerName && !profile.lawyerName.startsWith("Advogado(a) Responsável")
+      ? profile.lawyerName
+      : session?.displayName || profile.lawyerName || "Advogado(a)";
+
   const toggleHumanReview = async (item: ApiDeadlineRecord) => {
     const nextVal = !item.conferido_por_humano;
     const updated = await jusApi.patchDeadlineReview(item.id, {
       conferido_por_humano: nextVal,
-      reviewedBy: activeOabLabel || session?.displayName || "Advogado(a)",
+      reviewedBy: activeOabLabel
+        ? `${activeLawyerDisplayName} (${activeOabLabel})`
+        : activeLawyerDisplayName,
     });
     setDeadlines((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
   };
@@ -364,12 +383,13 @@ export function DashboardClient() {
     );
   }
 
-  // PASSO 2 INICIAL: Configuração limpa da Conta OAB (apenas Número da OAB + Estado)
+  // PASSO 2 INICIAL: Integração OAB + Verificação e Confirmação do Nome + Próximas Etapas
   if (!profile.oabConfigured) {
     return (
       <OabSetupScreen
         initialOabNumber={profile.oabNumber}
         initialOabUf={profile.oabUf}
+        initialLawyerName={profile.lawyerName}
         onConfirm={handleConfigureOab}
         onSkip={() => void handleSkipOab()}
       />
@@ -537,11 +557,21 @@ export function DashboardClient() {
             type="button"
             data-testid="topbar-oab-btn"
             onClick={() => setOabModalOpen(true)}
-            title="Trocar ou configurar Número da OAB e Estado"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-[#0077cc] hover:bg-sky-100 cursor-pointer"
+            title="Trocar ou verificar Número da OAB e Estado"
+            className="inline-flex h-8 max-w-[260px] items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-[#0077cc] hover:bg-sky-100 cursor-pointer"
           >
-            <Scale className="h-3.5 w-3.5 shrink-0" />
-            <span>{activeOabLabel || "Configurar OAB"}</span>
+            {profile.oabVerified ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+            ) : (
+              <Scale className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">
+              {activeOabLabel
+                ? profile.oabVerified && profile.lawyerName
+                  ? `${profile.lawyerName.split(" ").slice(0, 2).join(" ")} · ${activeOabLabel}`
+                  : activeOabLabel
+                : "Configurar OAB"}
+            </span>
           </button>
 
           <button
@@ -1254,7 +1284,7 @@ export function DashboardClient() {
               <DocumentsHub
                 activeOabLabel={activeOabLabel}
                 oabUf={profile.oabUf}
-                lawyerName={session.displayName || profile.lawyerName}
+                lawyerName={activeLawyerDisplayName}
                 documents={scopedDocuments}
                 processes={scopedProcesses}
                 clients={clients}
@@ -1351,11 +1381,12 @@ export function DashboardClient() {
         </main>
       </div>
 
-      {/* Modal para trocar OAB ativa a qualquer momento */}
+      {/* Modal para trocar/verificar OAB ativa a qualquer momento */}
       {oabModalOpen && (
         <OabSetupScreen
           initialOabNumber={profile.oabNumber}
           initialOabUf={profile.oabUf}
+          initialLawyerName={profile.lawyerName}
           isModal
           onCancel={() => setOabModalOpen(false)}
           onConfirm={handleConfigureOab}

@@ -7,3 +7,4 @@ export * from "./privacy.js";
 export * from "./holidays.js";
 export * from "./prazo-calculator.js";
 export * from "./oab-search.js";
+export * from "./oab-verify.js";

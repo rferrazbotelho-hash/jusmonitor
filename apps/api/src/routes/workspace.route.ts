@@ -10,10 +10,12 @@ import {
   financialStatusSchema,
   humanReviewPatchSchema,
   oabSearchInputSchema,
+  oabVerifyInputSchema,
   parseCnjNumber,
   searchBrazilianCourts,
   searchProcessesByOab,
   translateJuridiquesInputSchema,
+  verifyOabRegistration,
 } from "@jusmonitor/shared";
 import type { FastifyInstance } from "fastify";
 import type { ApiEnv } from "../config/env.js";
@@ -202,6 +204,18 @@ export async function workspaceRoutes(
     const updated = store.updateFinancialStatus(request.params.id, parsed.data);
     if (!updated) return reply.status(404).send({ error: "NOT_FOUND" });
     return updated;
+  });
+
+  // Verificação oficial da OAB (nome do advogado + amostra de processos via CNJ/DJEN, somente leitura)
+  app.post("/v1/oab/verify", async (request, reply) => {
+    const parsed = oabVerifyInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "INVALID_OAB_VERIFY",
+        issues: parsed.error.issues,
+      });
+    }
+    return verifyOabRegistration(parsed.data);
   });
 
   // Tradutor de Juridiquês (estilo Astrea/Jux com conformidade)

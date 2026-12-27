@@ -4,15 +4,17 @@ Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 
 
 ---
 
-## Acesso, Configuração por OAB e Hub de Documentos (v1.1.0)
+## Acesso, Integração OAB com Confirmação de Nome e Hub de Documentos (v1.2.0)
 
 1. **Autenticação (E-mail e Senha + Usuário Master):**
    - Tela de Login e Cadastro (`apps/web/src/components/workspace/login-screen.tsx`) com acesso padrão imediato:
      - **Usuário Master:** `master` · **Senha:** `master`
    - Suporte a criação de novas contas com e-mail e senha (hash em armazenamento local da sessão).
-2. **Configuração Inicial Limpa da OAB (Sem Campos Obrigatórios Extras):**
-   - Logo após o login, o advogado informa **apenas o Número da OAB e o Estado (lista com as 27 UFs)** — nenhum outro dado é obrigatório.
-   - Toda a suíte (Processos, Prazos, Publicações/Intimações, Movimentações, Relatório A4 e Documentos) é automaticamente **filtrada e isolada pela OAB ativa**.
+2. **Integração OAB + Verificação e Confirmação do Nome (3 Etapas Limpas):**
+   - **Etapa 1 (Informar OAB):** solicita apenas o **Número da OAB** e o **Estado (27 UFs)** — nenhum outro campo obrigatório.
+   - **Etapa 2 (Confirmar Nome):** consulta a API pública oficial do **CNJ / DJEN** (`POST /api/oab/verify`, modo somente leitura, sem ciência e sem bypass de CAPTCHA), exibe o **NOME completo** localizado (`Inscrição`, `UF`, `Tipo: ADVOGADO`, total de publicações e tribunais) e pede confirmação antes de prosseguir (com opção de importar os processos públicos encontrados).
+   - **Etapa 3 (Próximas Etapas):** exibe o resumo confirmado com o nome do(a) advogado(a) e permite escolher o módulo inicial (`Painel Inicial`, `Processos da OAB`, `Documentos & Modelos` ou `Publicações`).
+   - Toda a suíte (Processos, Prazos, Publicações/Intimações, Movimentações, Relatório A4 e Modelos de Documentos) é automaticamente **filtrada pela OAB e pré-preenchida com o nome confirmado**.
 3. **Hub de Documentos por OAB (`apps/web/src/components/workspace/documents-hub.tsx`):**
    - **Upload real de documentos** com campo **"Do que se trata este documento?"**, categoria, vínculo opcional a processo CNJ e download direto.
    - **Modelos de Contratos:** Honorários Advocatícios Geral, Êxito (*Ad Exitum*), Consultoria Mensal (*Retainer*) e Distrato — preenchidos automaticamente com a OAB ativa, editáveis e prontos para baixar em Word (`.doc`), copiar, imprimir ou salvar na pasta da OAB.
@@ -94,4 +96,4 @@ O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.j
 npm run build:desktop
 ```
 
-Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.1.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.2.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

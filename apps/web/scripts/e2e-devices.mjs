@@ -105,7 +105,8 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("login-password").fill("master");
     await page.getByTestId("login-submit").click();
 
-    // Tela inicial de configuração OAB (apenas OAB + Estado)
+    // Tela inicial de configuração OAB em 3 etapas:
+    // Etapa 1: Informar OAB + Estado (27 UFs)
     await page.getByTestId("setup-oab-input").waitFor({ state: "visible" });
     const ufCount = await page.getByTestId("setup-uf-select").locator("option").count();
     if (ufCount !== 27) {
@@ -115,8 +116,22 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("setup-uf-select").selectOption("MG");
     await page.getByTestId("setup-oab-submit").click();
 
+    // Etapa 2: Verificação OAB/CNJ + Confirmação com amostragem do NOME
+    await page.getByTestId("oab-confirmation-card").waitFor({ state: "visible", timeout: 15_000 });
+    const displayedName = (await page.getByTestId("oab-verified-name").innerText()).trim();
+    if (!displayedName) {
+      throw new Error("Nome da OAB não foi exibido na etapa de confirmação!");
+    }
+    await assertNoHorizontalOverflow(page, `${device.name} - Etapa 2 Confirmar Nome OAB`);
+    await page.getByTestId("setup-oab-confirm-name").click();
+
+    // Etapa 3: Próximas etapas com nome confirmado
+    await page.getByTestId("oab-confirmed-summary-name").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Etapa 3 Próximas Etapas`);
+    await page.getByTestId("setup-oab-finish").click();
+
     // Dashboard carregado filtrado para OAB/MG 148359
-    await page.getByTestId("topbar-oab-btn").getByText("OAB/MG 148359").waitFor({ state: "visible" });
+    await page.getByTestId("topbar-oab-btn").getByText(/OAB\/MG 148359/).waitFor({ state: "visible" });
     await page.getByRole("button", { name: /Confirmar Conferência Humana/i }).first().click();
     await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
@@ -124,7 +139,7 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("topbar-report-btn").click();
     await page.getByRole("dialog").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar" }).click();
-    console.log(`  ✓ Teste 1 (Login master/master + Setup OAB + Farol + Relatório A4) PASSOU`);
+    console.log(`  ✓ Teste 1 (Login + Integração OAB [${displayedName}] + Confirmação 3 etapas + Farol) PASSOU`);
 
     // ---------------------------------------------------------
     // TESTE 2: Documentos (Contratos + Modelos p/ Clientes + Upload c/ "Do que se trata" + Isolamento por OAB)
@@ -157,12 +172,16 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("docs-tab-clientes").click();
     await page.getByTestId("use-template-tpl-cliente-procuracao").waitFor({ state: "visible" });
 
-    // Testar isolamento rigoroso por OAB: trocar para OAB/SP 222333
+    // Testar isolamento rigoroso por OAB: trocar para OAB/SP 222333 (fluxo completo 3 etapas)
     await page.getByTestId("topbar-oab-btn").click();
     await page.getByTestId("setup-oab-input").fill("222333");
     await page.getByTestId("setup-uf-select").selectOption("SP");
     await page.getByTestId("setup-oab-submit").click();
-    await page.getByTestId("topbar-oab-btn").getByText("OAB/SP 222333").waitFor({ state: "visible" });
+    await page.getByTestId("oab-confirmation-card").waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByTestId("setup-oab-confirm-name").click();
+    await page.getByTestId("next-stage-documentos").click();
+    await page.getByTestId("setup-oab-finish").click();
+    await page.getByTestId("topbar-oab-btn").getByText(/OAB\/SP 222333/).waitFor({ state: "visible" });
     await page.getByTestId("docs-tab-meus").click();
     const spBody = await page.locator("body").innerText();
     if (spBody.includes("Comprovante de residência atualizado do cliente para pedido de Justiça Gratuita")) {

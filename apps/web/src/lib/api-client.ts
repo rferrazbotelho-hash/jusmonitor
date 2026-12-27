@@ -20,6 +20,9 @@ import {
   type LegalEventType,
   type OabSearchInput,
   type OabSearchResponse,
+  type OabVerificationResult,
+  type OabVerifiedProcessSample,
+  type OabVerifyInput,
   type ScanStatus,
   type TrafficLightState,
   type UrgencyLevel,
@@ -113,6 +116,9 @@ export interface WorkspaceProfile {
   oabNumber: string;
   oabUf: BrazilianUf;
   oabType: "ADVOGADO" | "ESTAGIARIO" | "SOCIEDADE";
+  oabVerified?: boolean;
+  oabVerificationSource?: string;
+  publicRecordsCount?: number;
   goals: string[];
   teamEmails: string[];
   oabConfigured: boolean;
@@ -358,8 +364,27 @@ export const jusApi = {
     return browserWorkspace.deleteDocument(id);
   },
 
-  async configureOab(params: { oabNumber: string; oabUf: BrazilianUf }): Promise<DashboardSnapshot> {
+  async configureOab(params: {
+    oabNumber: string;
+    oabUf: BrazilianUf;
+    lawyerName?: string;
+    oabType?: WorkspaceProfile["oabType"];
+    oabVerified?: boolean;
+    oabVerificationSource?: string;
+    publicRecordsCount?: number;
+    importedProcesses?: OabVerifiedProcessSample[];
+  }): Promise<DashboardSnapshot> {
     return browserWorkspace.configureOab(params);
+  },
+
+  async verifyOab(body: OabVerifyInput): Promise<OabVerificationResult> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/oab/verify`
+      : "/api/oab/verify";
+    return fetchJson<OabVerificationResult>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   async calculateDeadline(body: DeadlineCalculationInput): Promise<DeadlineCalculationResult> {
