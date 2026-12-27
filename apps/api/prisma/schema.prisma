@@ -1,0 +1,310 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JudicialSystem {
+  PJE
+  JPE
+  EPROC
+  SEEU
+  ESAJ
+  PROJUDI
+  TUCUJURIS
+  PORTAL_SUPERIOR
+  DATAJUD
+}
+
+enum CountingRegime {
+  CPC_BUSINESS_DAYS
+  CPP_CALENDAR_DAYS
+  CLT_BUSINESS_DAYS
+}
+
+enum UrgencyLevel {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum IntimationStatus {
+  PENDING_NON_OPENED
+  OPENED_BY_LAWYER
+  TACIT_SCIENCE
+  DISMISSED
+}
+
+enum DeadlineStatus {
+  OPEN
+  IN_PROGRESS
+  FILED
+  OVERDUE
+  CANCELLED
+}
+
+enum CertificateAuthMode {
+  WINDOWS_CAPI_A3
+  PKCS11_A3
+  PJEOFFICE
+  PKCS12_A1
+}
+
+enum ScanStatus {
+  SUCCESS
+  PARTIAL
+  BLOCKED_ANTI_CIENCIA
+  AUTH_ERROR
+  FAILED
+}
+
+enum ClientType {
+  PF
+  PJ
+}
+
+enum LegalEventType {
+  AUDIENCIA_INSTRUCAO
+  AUDIENCIA_CONCILIACAO
+  SUSTENTACAO_ORAL
+  PERICIA
+  REUNIAO_CLIENTE
+  DESPACHO_JUIZ
+}
+
+enum FinancialEntryType {
+  HONORARIO
+  CUSTA
+  DESPESA
+  REEMBOLSO
+}
+
+enum FinancialDirection {
+  INCOME
+  EXPENSE
+}
+
+enum FinancialStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+/// Cliente do escritório (CRM Jurídico estilo Astrea com conformidade LGPD).
+model Client {
+  id               String           @id @default(cuid())
+  name             String
+  type             ClientType       @default(PF)
+  documentMasked   String           @map("document_masked")
+  documentHash     String           @unique @map("document_hash")
+  email            String?
+  phone            String
+  notes            String?          @db.Text
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  processes        Process[]
+  financialEntries FinancialEntry[]
+
+  @@map("clients")
+}
+
+/// Processo judicial monitorado em qualquer um dos 93 órgãos/tribunais do Brasil.
+model Process {
+  id                String           @id @default(cuid())
+  cnjNumber         String           @unique @map("cnj_number")
+  system            JudicialSystem
+  court             String
+  courtUnit         String           @map("court_unit")
+  proceduralClass   String           @map("procedural_class")
+  subject           String
+  partiesSummary    String           @map("parties_summary")
+  countingRegime    CountingRegime   @map("counting_regime")
+  sourceUrl         String           @map("source_url")
+  responsibleLawyer String           @default("Dr(a). Responsável") @map("responsible_lawyer")
+  caseValueBrl      Decimal?         @map("case_value_brl") @db.Decimal(14, 2)
+  notes             String?          @db.Text
+  clientId          String?          @map("client_id")
+  lastScannedAt     DateTime?        @map("last_scanned_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  client            Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  movements         Movement[]
+  intimations       Intimation[]
+  deadlineTasks     DeadlineTask[]
+  events            LegalEvent[]
+  financialEntries  FinancialEntry[]
+
+  @@index([system, court])
+  @@map("processes")
+}
+
+/// Movimentação processual ingerida com rastreabilidade criptográfica (SHA-256 + URL + timestamp).
+model Movement {
+  id               String        @id @default(cuid())
+  processId        String        @map("process_id")
+  externalId       String?       @map("external_id")
+  occurredAt       DateTime      @map("occurred_at")
+  title            String
+  rawContent       String        @map("raw_content") @db.Text
+  sha256Hash       String        @unique @map("sha256_hash")
+  sourceUrl        String        @map("source_url")
+  scannedAt        DateTime      @map("scanned_at")
+
+  // Classificação gerada pela IA (NUNCA contém cálculo de data fatal)
+  aiCategory       String?       @map("ai_category")
+  aiUrgency        UrgencyLevel? @map("ai_urgency")
+  aiSuggestedAct   String?       @map("ai_suggested_act")
+  aiRationale      String?       @map("ai_rationale") @db.Text
+  aiLiteralExcerpt String?       @map("ai_literal_excerpt") @db.Text
+  aiSuggestedDays  Int?          @map("ai_suggested_days")
+  aiClassifiedAt   DateTime?     @map("ai_classified_at")
+
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  process          Process       @relation(fields: [processId], references: [id], onDelete: Cascade)
+  deadlineTasks    DeadlineTask[]
+
+  @@index([processId, occurredAt(sort: Desc)])
+  @@index([scannedAt(sort: Desc)])
+  @@map("movements")
+}
+
+/// Intimação listada em modo somente leitura (READ_ONLY_SAFE_MODE = true) sem disparar ciência automática.
+model Intimation {
+  id                       String           @id @default(cuid())
+  processId                String           @map("process_id")
+  externalId               String?          @map("external_id")
+  expeditionDate           DateTime         @map("expedition_date") @db.Date
+  tacitScienceDeadlineDate DateTime?        @map("tacit_science_deadline_date") @db.Date
+  scienceDate              DateTime?        @map("science_date") @db.Date
+  status                   IntimationStatus @default(PENDING_NON_OPENED)
+  summary                  String           @db.Text
+  rawContent               String           @map("raw_content") @db.Text
+  statutoryDays            Int?             @map("statutory_days")
+  sha256Hash               String           @unique @map("sha256_hash")
+  sourceUrl                String           @map("source_url")
+  scannedAt                DateTime         @map("scanned_at")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+
+  process                  Process          @relation(fields: [processId], references: [id], onDelete: Cascade)
+  deadlineTasks            DeadlineTask[]
+
+  @@index([processId, status])
+  @@index([tacitScienceDeadlineDate])
+  @@map("intimations")
+}
+
+/// Prazo processual calculado exclusivamente pelo motor determinístico prazo-calculator.ts.
+model DeadlineTask {
+  id                 String         @id @default(cuid())
+  processId          String         @map("process_id")
+  movementId         String?        @map("movement_id")
+  intimationId       String?        @map("intimation_id")
+
+  title              String
+  suggestedAct       String         @map("suggested_act")
+  literalExcerpt     String?        @map("literal_excerpt") @db.Text
+  regime             CountingRegime
+  triggerDate        DateTime       @map("trigger_date") @db.Date
+  publicationDate    DateTime       @map("publication_date") @db.Date
+  startDate          DateTime       @map("start_date") @db.Date
+  dueDate            DateTime       @map("due_date") @db.Date
+  effectiveDays      Int            @map("effective_days")
+  recessApplied      Boolean        @default(false) @map("recess_applied")
+  legalBasis         String         @map("legal_basis")
+  auditTrailJson     Json           @map("audit_trail_json")
+
+  urgency            UrgencyLevel   @default(MEDIUM)
+  status             DeadlineStatus @default(OPEN)
+
+  /// REGRA INEGOCIÁVEL: sempre nasce false até revisão explícita do advogado.
+  conferidoPorHumano Boolean        @default(false) @map("conferido_por_humano")
+  reviewedBy         String?        @map("reviewed_by")
+  reviewedAt         DateTime?      @map("reviewed_at")
+  reviewNotes        String?        @map("review_notes") @db.Text
+
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  process            Process        @relation(fields: [processId], references: [id], onDelete: Cascade)
+  movement           Movement?      @relation(fields: [movementId], references: [id], onDelete: SetNull)
+  intimation         Intimation?    @relation(fields: [intimationId], references: [id], onDelete: SetNull)
+
+  @@index([dueDate, status])
+  @@index([conferidoPorHumano])
+  @@map("deadline_tasks")
+}
+
+/// Agenda jurídica de audiências, perícias, sustentações orais e reuniões.
+model LegalEvent {
+  id                String         @id @default(cuid())
+  processId         String?        @map("process_id")
+  title             String
+  type              LegalEventType
+  startsAt          DateTime       @map("starts_at")
+  locationOrLink    String         @map("location_or_link")
+  responsibleLawyer String         @map("responsible_lawyer")
+  notes             String?        @db.Text
+  completed         Boolean        @default(false)
+  createdAt         DateTime       @default(now()) @map("created_at")
+
+  process           Process?       @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  @@index([startsAt])
+  @@map("legal_events")
+}
+
+/// Lançamentos financeiros de honorários, custas e despesas processuais.
+model FinancialEntry {
+  id          String             @id @default(cuid())
+  processId   String?            @map("process_id")
+  clientId    String?            @map("client_id")
+  clientName  String             @map("client_name")
+  description String
+  type        FinancialEntryType
+  direction   FinancialDirection
+  amountBrl   Decimal            @map("amount_brl") @db.Decimal(14, 2)
+  dueDate     DateTime           @map("due_date") @db.Date
+  status      FinancialStatus    @default(PENDING)
+  paidAt      DateTime?          @map("paid_at")
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  process     Process?           @relation(fields: [processId], references: [id], onDelete: SetNull)
+  client      Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([dueDate, status])
+  @@map("financial_entries")
+}
+
+/// Trilha imutável de auditoria de cada varredura recebida do apps/local-agent.
+model ScanAuditLog {
+  id                     String              @id @default(cuid())
+  agentId                String              @map("agent_id")
+  agentVersion           String              @map("agent_version")
+  system                 JudicialSystem
+  court                  String
+  readOnlySafeMode       Boolean             @default(true) @map("read_only_safe_mode")
+  authMode               CertificateAuthMode @map("auth_mode")
+  sourceUrl              String              @map("source_url")
+  scannedAt              DateTime            @map("scanned_at")
+  receivedAt             DateTime            @default(now()) @map("received_at")
+  payloadSha256          String              @unique @map("payload_sha256")
+  signatureVerified      Boolean             @default(false) @map("signature_verified")
+  antiCienciaBlocksCount Int                 @default(0) @map("anti_ciencia_blocks_count")
+  processesCount         Int                 @default(0) @map("processes_count")
+  movementsCount         Int                 @default(0) @map("movements_count")
+  intimationsCount       Int                 @default(0) @map("intimations_count")
+  status                 ScanStatus
+  errorMessage           String?             @map("error_message") @db.Text
+
+  @@index([system, scannedAt(sort: Desc)])
+  @@map("scan_audit_logs")
+}

@@ -1,0 +1,24 @@
+{
+  "name": "jusmonitor-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JusMonitor — Coletor Judicial Multi-Sistemas (PJe, JPE, eproc, SEEU) e Motor Determinístico de Prazos",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@jusmonitor/shared && npm run build --workspace=@jusmonitor/api && npm run build --workspace=@jusmonitor/local-agent && npm run build --workspace=@jusmonitor/web",
+    "dev:web": "npm run dev --workspace=@jusmonitor/web",
+    "dev:api": "npm run dev --workspace=@jusmonitor/api",
+    "dev:agent": "npm run dev --workspace=@jusmonitor/local-agent",
+    "test": "npm run test --workspace=@jusmonitor/api && npm run test --workspace=@jusmonitor/local-agent",
+    "test:calculator": "npm run test --workspace=@jusmonitor/api",
+    "typecheck": "npm run typecheck --workspace=@jusmonitor/shared && npm run typecheck --workspace=@jusmonitor/api && npm run typecheck --workspace=@jusmonitor/local-agent && npm run typecheck --workspace=@jusmonitor/web",
+    "prisma:generate": "npm run prisma:generate --workspace=@jusmonitor/api",
+    "prisma:validate": "npm run prisma:validate --workspace=@jusmonitor/api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

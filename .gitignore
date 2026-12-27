@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.env
+.env.local
+.env.*.local
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+apps/api/.data/
+apps/api/prisma/*.db
+apps/api/prisma/*.db-journal
+apps/local-agent/playwright-report/
+apps/local-agent/test-results/

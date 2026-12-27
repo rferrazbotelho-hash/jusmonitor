@@ -1,0 +1,71 @@
+# JusMonitor — Suíte Jurídica Nacional, Coletor Multi-Sistemas e Relatório de Prazos
+
+Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 órgãos/tribunais oficiais do Brasil (Resolução CNJ nº 65/2008)**, gestão completa inspirada no **Astrea (Aurum)** (Processos, Farol de Prazos, Agenda, CRM de Clientes, Financeiro e Tradutor de Juridiquês) e conformidade jurídica superior: **Trava Anti-Ciência**, **Token A3 local**, **Motor Determinístico (CPC, CLT e CPP/SEEU)** e **Rastreabilidade SHA-256**.
+
+---
+
+## Cobertura Nacional (100% dos Tribunais do Brasil)
+
+O catálogo oficial (`packages/shared/src/courts-catalog.ts`) e o parser CNJ Módulo 97 (`packages/shared/src/cnj.ts`) cobrem todos os **93 tribunais e órgãos do CNJ**:
+- **Tribunais Superiores & CNJ (6):** STF, STJ, TST, TSE, STM, CNJ
+- **Justiça Federal (6):** TRF1, TRF2, TRF3, TRF4, TRF5, TRF6
+- **Justiça Estadual e DF (27):** TJAC até TJTO (incluindo TJSP, TJMG, TJRJ, TJRS, TJPR, TJDFT, TJSC, TJBA, etc.)
+- **Justiça do Trabalho (24):** TRT1 até TRT24
+- **Justiça Eleitoral (27):** TRE-AC até TRE-TO
+- **Justiça Militar Estadual (3):** TJMMG, TJMRS, TJMSP
+
+Sistemas suportados: **PJe, JPE, eproc, SEEU, e-SAJ, PROJUDI, Tucujuris, Portais Superiores e API Pública DataJud (CNJ)**.
+
+---
+
+## Segurança & Conformidade Jurídica
+
+1. **Trava Anti-Ciência Universal (`READ_ONLY_SAFE_MODE = true`):**
+   - `apps/local-agent/src/security/anti-ciencia.ts` bloqueia interações DOM, requisições HTTP e navegações que possam disparar ciência (*"Tomar Ciência"*, *"Abrir Intimação Pendente"*, *"Ciente da intimação"*, *"Efetuar leitura"*, etc.) em PJe, JPE, eproc, SEEU, e-SAJ e PROJUDI.
+   - **Allowlist Anti-SSRF:** o agente só navega em domínios oficiais `.jus.br` / `.gov.br` (ou `localhost` para PJeOffice).
+2. **Zero Alucinação em Prazos:**
+   - `apps/api/src/domain/prazo-calculator.ts` calcula datas exclusivamente por código determinístico (**CPC Arts. 219/220/224**, **CLT Arts. 775/775-A**, **CPP/LEP/SEEU Art. 798**) com trilha auditável dia a dia e `conferido_por_humano: false` obrigatório até revisão humana.
+3. **Hardening da API & LGPD:**
+   - Headers defensivos OWASP (`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`), Rate Limiting por IP, limite de payload (2 MB), CORS restrito por whitelist.
+   - Autenticação Bearer em tempo constante (`timingSafeEqual`), assinatura **HMAC-SHA256**, proteção **anti-replay** (janela temporal + hash único `payloadSha256`), mascaramento LGPD de CPF/CNPJ e logs sanitizados.
+4. **Proteção de Credenciais (Token A3):**
+   - `apps/local-agent/src/security/cert-session.ts` mantém PIN apenas em Buffer na RAM com **TTL automático (15 min)** e `zero-fill` no encerramento.
+
+---
+
+## Como Executar (100% Funcional)
+
+> **Windows PowerShell:** caso a política de execução bloqueie `npm.ps1`, use `npm.cmd` (ex.: `npm.cmd install`, `npm.cmd run dev:api`).
+
+```bash
+# 1. Instalar dependências
+npm install
+
+# 2. Compilar @jusmonitor/shared e gerar Prisma Client
+npm run build --workspace=@jusmonitor/shared
+npm run prisma:generate
+
+# 3. Rodar TODOS os testes (Motor CPC/CLT/CPP + 93 Tribunais + Segurança + Anti-Ciência)
+npm test
+
+# 4. Iniciar a API REST (porta 4000 — persistência local automática pronta de fábrica)
+npm run dev:api
+
+# 5. Em outro terminal, iniciar a Suíte Web (porta 3000)
+npm run dev:web
+
+# 6. (Opcional) Iniciar o Agente Local Desktop (127.0.0.1:43110)
+npm run dev:agent
+```
+
+### URLs Principais
+- **Suíte Web JusMonitor:** `http://localhost:3000`
+- **Relatório A4 (Imprimir PDF / Word `.doc` / HTML / CSV):** `http://localhost:3000/relatorio`
+- **API REST & Healthcheck:** `http://localhost:4000/health` · `http://localhost:4000/v1/courts` · `http://localhost:4000/v1/dashboard`
+- **Agente Local (Certificado A3 / Trava Anti-Ciência):** `http://127.0.0.1:43110`
+
+### Build & Validação de Tipos
+```bash
+npm run typecheck
+npm run build
+```
