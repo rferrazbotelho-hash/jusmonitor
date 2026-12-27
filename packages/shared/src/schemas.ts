@@ -9,9 +9,11 @@ import {
   FINANCIAL_TYPES,
   INTIMATION_STATUSES,
   JUDICIAL_SYSTEMS,
+  JUSTICE_BRANCHES,
   SCAN_STATUSES,
   URGENCY_LEVELS,
 } from "./enums.js";
+import { BRAZILIAN_UFS } from "./states.js";
 
 /**
  * Formato padrão CNJ: NNNNNNN-DD.AAAA.J.TR.OOOO
@@ -255,3 +257,47 @@ export const translateJuridiquesInputSchema = z.object({
   clientName: z.string().min(2).max(120).optional(),
 });
 export type TranslateJuridiquesInput = z.infer<typeof translateJuridiquesInputSchema>;
+
+// ==========================================================
+// Pesquisa Nacional de Processos Protocolados por OAB + UF
+// ==========================================================
+
+export const brazilianUfSchema = z.enum(BRAZILIAN_UFS);
+
+export const oabSearchInputSchema = z.object({
+  oabNumber: z
+    .string()
+    .trim()
+    .min(2, "Informe o número da OAB (mínimo 2 dígitos).")
+    .max(16, "Número da OAB muito longo.")
+    .regex(/^[0-9.\-\s]+[A-Za-z]?$/, "Formato de OAB inválido (use apenas números e letra suplementar opcional)."),
+  uf: brazilianUfSchema,
+  scope: z.enum(["UF_PRIORITY", "ALL_BRAZIL"]).default("ALL_BRAZIL"),
+  branch: z.enum(["ALL", ...JUSTICE_BRANCHES]).default("ALL"),
+  system: z.enum(["ALL", ...JUDICIAL_SYSTEMS]).default("ALL"),
+  lawyerNameFilter: z.string().max(150).optional(),
+  dateFrom: isoDateSchema.optional(),
+  dateTo: isoDateSchema.optional(),
+});
+export type OabSearchInput = z.infer<typeof oabSearchInputSchema>;
+
+export const oabProcessHitSchema = z.object({
+  id: z.string(),
+  cnjNumber: z.string(),
+  checkDigitValid: z.boolean(),
+  courtAcronym: z.string(),
+  courtName: z.string(),
+  uf: z.string(),
+  system: judicialSystemSchema,
+  countingRegime: countingRegimeSchema,
+  courtUnit: z.string(),
+  proceduralClass: z.string(),
+  communicationType: z.string().optional(),
+  filedOrPublishedAt: z.string(),
+  partiesSummary: z.string(),
+  lawyers: z.array(z.string()),
+  excerpt: z.string(),
+  source: z.enum(["DJEN_CNJ_LIVE", "LOCAL_PORTFOLIO"]),
+  sourceUrl: z.string(),
+});
+export type OabProcessHit = z.infer<typeof oabProcessHitSchema>;

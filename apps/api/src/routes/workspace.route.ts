@@ -9,8 +9,10 @@ import {
   deadlineStatusPatchSchema,
   financialStatusSchema,
   humanReviewPatchSchema,
+  oabSearchInputSchema,
   parseCnjNumber,
   searchBrazilianCourts,
+  searchProcessesByOab,
   translateJuridiquesInputSchema,
 } from "@jusmonitor/shared";
 import type { FastifyInstance } from "fastify";
@@ -66,6 +68,20 @@ export async function workspaceRoutes(
   // Consulta pública somente leitura na API DataJud/CNJ para qualquer tribunal do Brasil
   app.get<{ Params: { cnj: string } }>("/v1/cnj/datajud/:cnj", async (request) => {
     return lookupProcessInDataJud(request.params.cnj, env.DATAJUD_API_KEY);
+  });
+
+  // Pesquisa Nacional de Processos Protocolados por Número da OAB + Estado (UF)
+  app.post("/v1/oab/search", async (request, reply) => {
+    const parsed = oabSearchInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "INVALID_OAB_SEARCH",
+        message: parsed.error.issues[0]?.message || "Dados de pesquisa OAB inválidos.",
+        issues: parsed.error.issues,
+      });
+    }
+    const result = await searchProcessesByOab(parsed.data);
+    return reply.status(200).send(result);
   });
 
   // Processos

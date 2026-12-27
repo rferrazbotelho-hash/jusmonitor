@@ -17,6 +17,8 @@ import {
   type IntimationStatus,
   type JudicialSystem,
   type LegalEventType,
+  type OabSearchInput,
+  type OabSearchResponse,
   type ScanStatus,
   type TrafficLightState,
   type UrgencyLevel,
@@ -404,5 +406,15 @@ export const jusApi = {
       ? `${EXTERNAL_API_URL}/v1/cnj/datajud/${encodeURIComponent(cnj)}`
       : `/api/cnj/datajud/${encodeURIComponent(cnj)}`;
     return fetchJson<DataJudLookupResponse>(targetUrl);
+  },
+
+  async searchByOab(body: OabSearchInput): Promise<OabSearchResponse> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/oab/search`
+      : "/api/oab/search";
+    return fetchJson<OabSearchResponse>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 };

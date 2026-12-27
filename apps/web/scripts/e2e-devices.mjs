@@ -105,8 +105,20 @@ async function runTestsForDevice(browser, device) {
     console.log(`  ✓ Teste 1 (Farol + Conferência + Persistência + Relatório A4) PASSOU`);
 
     // ---------------------------------------------------------
-    // TESTE 2: Cadastro de Processo (CNJ Mod-97) & Calculadora Determinística
+    // TESTE 2: Pesquisa Nacional por OAB (27 Estados) + Cadastro CNJ Mod-97 & Calculadora
     // ---------------------------------------------------------
+    await page.getByTestId("tab-pesquisa_oab").click();
+    const stateOptionsCount = await page.getByTestId("oab-uf-select").locator("option").count();
+    if (stateOptionsCount !== 27) {
+      throw new Error(`Esperados 27 estados no select de OAB, encontrados ${stateOptionsCount}`);
+    }
+    await page.getByTestId("oab-number-input").fill("123456");
+    await page.getByTestId("oab-uf-select").selectOption("MG");
+    await page.getByTestId("oab-search-submit").click();
+    await page.getByText(/Resultados para OAB\/MG 123456/i).waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByText(/Tribunais Cobertos para OAB\/MG 123456/i).waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Pesquisa OAB`);
+
     await page.getByTestId("tab-processos").click();
     await page.getByRole("button", { name: "Ex. TJSP" }).click();
     await page.getByText("DV OK").waitFor({ state: "visible" });

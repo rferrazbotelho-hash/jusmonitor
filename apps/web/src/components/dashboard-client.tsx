@@ -30,6 +30,7 @@ import {
 import { ReportModal } from "@/components/report-modal";
 import { DeadlineCalculatorPanel } from "@/components/deadline-calculator-panel";
 import { CourtsExplorerPanel } from "@/components/courts-explorer-panel";
+import { OabSearchPanel } from "@/components/oab-search-panel";
 import {
   AgendaAndFinancePanel,
   ClientsAndTranslatorPanel,
@@ -62,6 +63,7 @@ import {
 
 type ActiveTab =
   | "farol"
+  | "pesquisa_oab"
   | "processos"
   | "calculadora"
   | "intimacoes"
@@ -347,6 +349,7 @@ export function DashboardClient() {
             {(
               [
                 { id: "farol", label: `Farol (${deadlines.length})`, icon: AlertCircle },
+                { id: "pesquisa_oab", label: "Pesquisa OAB", icon: Search },
                 { id: "processos", label: `Processos (${processes.length})`, icon: Briefcase },
                 { id: "calculadora", label: "Calculadora", icon: Calculator },
                 { id: "intimacoes", label: `Intimações (${intimations.length})`, icon: BellOff },
@@ -603,6 +606,14 @@ export function DashboardClient() {
                   </Card>
                 ))}
               </section>
+            )}
+
+            {/* ABA PESQUISA OAB */}
+            {activeTab === "pesquisa_oab" && (
+              <OabSearchPanel
+                existingProcesses={processes}
+                onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
+              />
             )}
 
             {/* ABA 2: PROCESSOS */}

@@ -1,6 +1,10 @@
 import {
   BRAZILIAN_COURTS_CATALOG,
+  BRAZILIAN_STATES,
   buildValidCnjNumber,
+  getPriorityCourtsForUf,
+  normalizeOabNumber,
+  oabSearchInputSchema,
   parseCnjNumber,
 } from "@jusmonitor/shared";
 import { describe, expect, it } from "vitest";
@@ -229,6 +233,34 @@ describe("prazo-calculator (Motor Determinístico) + Catálogo Nacional + Segura
       const now = Date.parse("2026-03-06T12:00:00Z");
       expect(isWithinReplayWindow("2026-03-06T11:55:00Z", 15, now)).toBe(true);
       expect(isWithinReplayWindow("2026-03-06T11:00:00Z", 15, now)).toBe(false);
+    });
+  });
+
+  describe("Pesquisa Nacional por OAB + 27 Estados (Seccionais)", () => {
+    it("lista todos os 27 Estados do Brasil e mapeia tribunais prioritários por UF", () => {
+      expect(BRAZILIAN_STATES.length).toBe(27);
+      expect(normalizeOabNumber("123.456-a")).toBe("123456A");
+
+      const spCourts = getPriorityCourtsForUf("SP").map((c) => c.acronym);
+      expect(spCourts).toContain("TJSP");
+      expect(spCourts).toContain("TRF3");
+      expect(spCourts).toContain("TRT2");
+      expect(spCourts).toContain("TRT15");
+      expect(spCourts).toContain("TRE-SP");
+      expect(spCourts).toContain("TJMSP");
+
+      const mgCourts = getPriorityCourtsForUf("MG").map((c) => c.acronym);
+      expect(mgCourts).toContain("TJMG");
+      expect(mgCourts).toContain("TRF6");
+      expect(mgCourts).toContain("TRT3");
+      expect(mgCourts).toContain("TJMMG");
+    });
+
+    it("valida entrada OAB + UF com Zod e rejeita entradas inválidas", () => {
+      expect(oabSearchInputSchema.safeParse({ oabNumber: "123456", uf: "SP" }).success).toBe(true);
+      expect(oabSearchInputSchema.safeParse({ oabNumber: "45678A", uf: "MG" }).success).toBe(true);
+      expect(oabSearchInputSchema.safeParse({ oabNumber: "1", uf: "SP" }).success).toBe(false);
+      expect(oabSearchInputSchema.safeParse({ oabNumber: "123456", uf: "XX" }).success).toBe(false);
     });
   });
 });
