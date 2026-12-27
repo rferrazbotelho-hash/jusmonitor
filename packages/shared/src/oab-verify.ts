@@ -249,12 +249,15 @@ export async function verifyOabRegistration(
   const url = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
 
   try {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (typeof window === "undefined") {
+      headers["User-Agent"] = "JusMonitor-OABVerify/1.2";
+    }
     const res = await fetch(url, {
       method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "JusMonitor-OABVerify/1.2",
-      },
+      headers,
       signal: AbortSignal.timeout(9_000),
     });
 

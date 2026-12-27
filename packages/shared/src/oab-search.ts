@@ -114,12 +114,15 @@ export async function searchProcessesByOab(
   let notice = "";
 
   try {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (typeof window === "undefined") {
+      headers["User-Agent"] = "JusMonitor-ReadOnly-OABSearch/1.0";
+    }
     const res = await fetch(djenUrl, {
       method: "GET",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "JusMonitor-ReadOnly-OABSearch/1.0",
-      },
+      headers,
       signal: AbortSignal.timeout(9_000),
     });
 

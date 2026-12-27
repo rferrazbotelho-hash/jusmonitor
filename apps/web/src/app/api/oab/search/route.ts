@@ -4,6 +4,8 @@ import {
 } from "@jusmonitor/shared";
 import { NextResponse } from "next/server";
 
+export const preferredRegion = ["gru1"];
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
