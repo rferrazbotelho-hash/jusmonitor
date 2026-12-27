@@ -1,0 +1,45 @@
+{
+  "appId": "br.com.jusmonitor.desktop",
+  "productName": "JusMonitor",
+  "electronVersion": "35.7.5",
+  "npmRebuild": false,
+  "artifactName": "JusMonitor-Setup-${version}.exe",
+  "directories": {
+    "app": "app",
+    "output": "dist"
+  },
+  "files": [
+    "src/**/*",
+    "build/icon.ico",
+    "build/icon.png",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "staging/web-server",
+      "to": "web-server",
+      "filter": ["**/*"]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "build/icon.ico",
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "JusMonitor",
+    "installerIcon": "build/icon.ico",
+    "uninstallerIcon": "build/icon.ico",
+    "deleteAppDataOnUninstall": false
+  }
+}

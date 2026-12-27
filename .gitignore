@@ -15,3 +15,6 @@ apps/api/prisma/*.db
 apps/api/prisma/*.db-journal
 apps/local-agent/playwright-report/
 apps/local-agent/test-results/
+apps/desktop/staging/
+apps/desktop/dist/
+*.exe

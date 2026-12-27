@@ -69,3 +69,13 @@ npm run dev:agent
 npm run typecheck
 npm run build
 ```
+
+### Instalador Desktop Windows (Arquivo Único `.exe`)
+O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.js embarcado + motor determinístico CPC/CLT/CPP + 93 tribunais CNJ + Local Agent Anti-Ciência) em um **único instalador Windows (`.exe`)** que não exige Node.js instalado na máquina do advogado:
+
+```bash
+# Gerar instalador único Windows x64 (NSIS)
+npm run build:desktop
+```
+
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.0.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

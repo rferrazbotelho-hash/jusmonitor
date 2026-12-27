@@ -12,6 +12,7 @@
     "dev:web": "npm run dev --workspace=@jusmonitor/web",
     "dev:api": "npm run dev --workspace=@jusmonitor/api",
     "dev:agent": "npm run dev --workspace=@jusmonitor/local-agent",
+    "build:desktop": "npm run build:exe --workspace=@jusmonitor/desktop",
     "test": "npm run test --workspace=@jusmonitor/api && npm run test --workspace=@jusmonitor/local-agent",
     "test:calculator": "npm run test --workspace=@jusmonitor/api",
     "typecheck": "npm run typecheck --workspace=@jusmonitor/shared && npm run typecheck --workspace=@jusmonitor/api && npm run typecheck --workspace=@jusmonitor/local-agent && npm run typecheck --workspace=@jusmonitor/web",

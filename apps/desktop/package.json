@@ -1,0 +1,17 @@
+{
+  "name": "@jusmonitor/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "author": "JusMonitor",
+  "description": "JusMonitor Desktop — Instalador único Windows (.exe)",
+  "scripts": {
+    "prepare:icon": "node scripts/generate-icon.mjs",
+    "prepare:bundle": "node scripts/prepare-bundle.mjs",
+    "package:exe": "node scripts/sync-app-dir.mjs && electron-builder --config electron-builder.json --win nsis --x64",
+    "build:exe": "node scripts/generate-icon.mjs && node scripts/prepare-bundle.mjs && node scripts/sync-app-dir.mjs && electron-builder --config electron-builder.json --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "35.7.5",
+    "electron-builder": "^25.1.8"
+  }
+}
