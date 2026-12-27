@@ -65,6 +65,7 @@ export interface ApiProcessRecord {
   favorite?: boolean;
   processStatus?: "ACTIVE" | "ARCHIVED";
   tags?: string[];
+  ownerOab?: string;
   clientId: string | null;
   notes: string;
   lastScannedAt: string;
@@ -93,10 +94,14 @@ export interface ApiAttendanceRecord {
 
 export interface ApiDocumentRecord {
   id: string;
+  ownerOab: string;
   cnjNumber: string | null;
   title: string;
   category: "CONTRATO" | "PROCURACAO" | "PETICAO" | "COMPROVANTE" | "LAUDO" | "OUTRO";
+  aboutDescription: string;
   fileName: string;
+  mimeType?: string;
+  fileDataUrl?: string;
   sizeKb: number;
   notes: string;
   uploadedAt: string;
@@ -110,6 +115,7 @@ export interface WorkspaceProfile {
   oabType: "ADVOGADO" | "ESTAGIARIO" | "SOCIEDADE";
   goals: string[];
   teamEmails: string[];
+  oabConfigured: boolean;
   onboardingCompleted: boolean;
 }
 
@@ -334,14 +340,26 @@ export const jusApi = {
   },
 
   async createDocument(body: {
+    ownerOab?: string;
     cnjNumber?: string | null;
     title: string;
     category: ApiDocumentRecord["category"];
+    aboutDescription?: string;
     fileName: string;
+    mimeType?: string;
+    fileDataUrl?: string;
     sizeKb: number;
     notes: string;
   }): Promise<ApiDocumentRecord> {
     return browserWorkspace.createDocument(body);
+  },
+
+  async deleteDocument(id: string): Promise<void> {
+    return browserWorkspace.deleteDocument(id);
+  },
+
+  async configureOab(params: { oabNumber: string; oabUf: BrazilianUf }): Promise<DashboardSnapshot> {
+    return browserWorkspace.configureOab(params);
   },
 
   async calculateDeadline(body: DeadlineCalculationInput): Promise<DeadlineCalculationResult> {

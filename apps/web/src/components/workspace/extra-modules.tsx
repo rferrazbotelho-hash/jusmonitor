@@ -5,7 +5,6 @@ import {
   jusApi,
   type ApiAttendanceRecord,
   type ApiDeadlineRecord,
-  type ApiDocumentRecord,
   type ApiFinancialRecord,
   type ApiIntimationRecord,
   type ApiProcessRecord,
@@ -26,9 +25,7 @@ import {
   BarChart3,
   Bell,
   CheckCircle2,
-  FileText,
   Handshake,
-  Paperclip,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -182,141 +179,6 @@ export function AtendimentosPanel({
   );
 }
 
-/* =========================================================================
- * DOCUMENTOS
- * ========================================================================= */
-export function DocumentosPanel({
-  documents,
-  processes,
-  onCreated,
-}: {
-  documents: ApiDocumentRecord[];
-  processes: ApiProcessRecord[];
-  onCreated: (doc: ApiDocumentRecord) => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<ApiDocumentRecord["category"]>("CONTRATO");
-  const [cnjNumber, setCnjNumber] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [notes, setNotes] = useState("");
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    const created = await jusApi.createDocument({
-      title: title.trim(),
-      category,
-      cnjNumber: cnjNumber || null,
-      fileName: fileName.trim() || `${title.trim().toLowerCase().replace(/\s+/g, "-")}.pdf`,
-      sizeKb: 320,
-      notes: notes.trim(),
-    });
-    onCreated(created);
-    setTitle("");
-    setFileName("");
-    setNotes("");
-  };
-
-  return (
-    <div className="space-y-4">
-      <h2 className="text-2xl font-normal tracking-tight text-slate-900">Documentos</h2>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Paperclip className="h-4 w-4 text-[#0088e8]" />
-              Cadastrar / Anexar Documento
-            </CardTitle>
-            <CardDescription>
-              Organize contratos, procurações, petições, laudos e comprovantes por processo.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-2.5 text-xs">
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Título do documento *"
-                className="h-9 w-full rounded-lg border border-slate-300 px-2.5"
-                required
-              />
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as ApiDocumentRecord["category"])}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2"
-                >
-                  <option value="CONTRATO">Contrato</option>
-                  <option value="PROCURACAO">Procuração</option>
-                  <option value="PETICAO">Petição</option>
-                  <option value="LAUDO">Laudo</option>
-                  <option value="COMPROVANTE">Comprovante</option>
-                  <option value="OUTRO">Outro</option>
-                </select>
-                <select
-                  value={cnjNumber}
-                  onChange={(e) => setCnjNumber(e.target.value)}
-                  className="h-9 rounded-lg border border-slate-300 bg-white px-2"
-                >
-                  <option value="">Geral do escritório</option>
-                  {processes.map((p) => (
-                    <option key={p.id} value={p.cnjNumber}>
-                      {p.court} · {p.cnjNumber}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="text"
-                value={fileName}
-                onChange={(e) => setFileName(e.target.value)}
-                placeholder="Nome do arquivo (ex.: contrato-assinado.pdf)"
-                className="h-9 w-full rounded-lg border border-slate-300 px-2.5 font-mono"
-              />
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Observações / assinatura digital"
-                className="h-9 w-full rounded-lg border border-slate-300 px-2.5"
-              />
-              <Button type="submit" size="sm" className="w-full bg-[#0088e8] border-[#0088e8] hover:bg-[#0077cc]">
-                Salvar Documento
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-7">
-          <CardHeader>
-            <CardTitle className="text-sm">Repositório de Documentos ({documents.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2.5 text-xs">
-            {documents.map((doc) => (
-              <div
-                key={doc.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3"
-              >
-                <div className="flex items-start gap-2.5">
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-[#0088e8]" />
-                  <div>
-                    <div className="font-semibold text-slate-900">{doc.title}</div>
-                    <div className="text-[11px] text-slate-500 font-mono">
-                      {doc.fileName} · {doc.sizeKb} KB {doc.cnjNumber ? `· CNJ ${doc.cnjNumber}` : ""}
-                    </div>
-                    {doc.notes && <div className="text-[11px] text-slate-600">{doc.notes}</div>}
-                  </div>
-                </div>
-                <Badge variant="secondary">{doc.category}</Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
-}
 
 /* =========================================================================
  * INDICADORES

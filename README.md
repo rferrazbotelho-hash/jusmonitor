@@ -4,6 +4,22 @@ Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 
 
 ---
 
+## Acesso, Configuração por OAB e Hub de Documentos (v1.1.0)
+
+1. **Autenticação (E-mail e Senha + Usuário Master):**
+   - Tela de Login e Cadastro (`apps/web/src/components/workspace/login-screen.tsx`) com acesso padrão imediato:
+     - **Usuário Master:** `master` · **Senha:** `master`
+   - Suporte a criação de novas contas com e-mail e senha (hash em armazenamento local da sessão).
+2. **Configuração Inicial Limpa da OAB (Sem Campos Obrigatórios Extras):**
+   - Logo após o login, o advogado informa **apenas o Número da OAB e o Estado (lista com as 27 UFs)** — nenhum outro dado é obrigatório.
+   - Toda a suíte (Processos, Prazos, Publicações/Intimações, Movimentações, Relatório A4 e Documentos) é automaticamente **filtrada e isolada pela OAB ativa**.
+3. **Hub de Documentos por OAB (`apps/web/src/components/workspace/documents-hub.tsx`):**
+   - **Upload real de documentos** com campo **"Do que se trata este documento?"**, categoria, vínculo opcional a processo CNJ e download direto.
+   - **Modelos de Contratos:** Honorários Advocatícios Geral, Êxito (*Ad Exitum*), Consultoria Mensal (*Retainer*) e Distrato — preenchidos automaticamente com a OAB ativa, editáveis e prontos para baixar em Word (`.doc`), copiar, imprimir ou salvar na pasta da OAB.
+   - **Modelos de Documentos para Clientes:** Procuração *Ad Judicia* (Art. 105 CPC), Declaração de Hipossuficiência, Termo de Consentimento LGPD, Recibo de Honorários e Checklist de Documentos Iniciais.
+
+---
+
 ## Cobertura Nacional (100% dos Tribunais do Brasil)
 
 O catálogo oficial (`packages/shared/src/courts-catalog.ts`) e o parser CNJ Módulo 97 (`packages/shared/src/cnj.ts`) cobrem todos os **93 tribunais e órgãos do CNJ**:
@@ -78,4 +94,4 @@ O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.j
 npm run build:desktop
 ```
 
-Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.0.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.1.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

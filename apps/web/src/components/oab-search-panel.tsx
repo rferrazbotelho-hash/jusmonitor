@@ -51,15 +51,19 @@ interface RecentOabQuery {
 
 interface OabSearchPanelProps {
   existingProcesses: ApiProcessRecord[];
+  initialOabNumber?: string;
+  initialUf?: BrazilianUf;
   onProcessImported: (proc: ApiProcessRecord) => void;
 }
 
 export function OabSearchPanel({
   existingProcesses,
+  initialOabNumber = "",
+  initialUf = "SP",
   onProcessImported,
 }: OabSearchPanelProps) {
-  const [oabNumber, setOabNumber] = useState("");
-  const [uf, setUf] = useState<BrazilianUf>("SP");
+  const [oabNumber, setOabNumber] = useState(initialOabNumber);
+  const [uf, setUf] = useState<BrazilianUf>(initialUf);
   const [scope, setScope] = useState<"ALL_BRAZIL" | "UF_PRIORITY">("ALL_BRAZIL");
   const [branch, setBranch] = useState<JusticeBranch | "ALL">("ALL");
   const [system, setSystem] = useState<JudicialSystem | "ALL">("ALL");
@@ -79,6 +83,11 @@ export function OabSearchPanel({
   useEffect(() => {
     setImportedCnjs(new Set(existingProcesses.map((p) => p.cnjNumber)));
   }, [existingProcesses]);
+
+  useEffect(() => {
+    if (initialOabNumber) setOabNumber(initialOabNumber);
+    if (initialUf) setUf(initialUf);
+  }, [initialOabNumber, initialUf]);
 
   useEffect(() => {
     try {

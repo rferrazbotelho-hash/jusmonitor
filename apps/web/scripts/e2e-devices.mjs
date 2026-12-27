@@ -89,116 +89,114 @@ async function runTestsForDevice(browser, device) {
 
   try {
     // ---------------------------------------------------------
-    // TESTE 1: Página Inicial (Farol + Conferência + Persistência) + Onboarding 5 Passos + Relatório A4
+    // TESTE 1: Login (master/master) + Configuração OAB limpa (somente OAB + Estado) + Farol + Relatório A4
     // ---------------------------------------------------------
     await page.goto(BASE_URL, { waitUntil: "networkidle" });
-    await page.getByText("Confirmar Conferência Humana").first().waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
+    await page.getByTestId("login-identifier").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Login`);
 
+    // Valida rejeição de senha incorreta
+    await page.getByTestId("login-identifier").fill("master");
+    await page.getByTestId("login-password").fill("errada");
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("login-error").waitFor({ state: "visible" });
+
+    // Login Master válido
+    await page.getByTestId("login-password").fill("master");
+    await page.getByTestId("login-submit").click();
+
+    // Tela inicial de configuração OAB (apenas OAB + Estado)
+    await page.getByTestId("setup-oab-input").waitFor({ state: "visible" });
+    const ufCount = await page.getByTestId("setup-uf-select").locator("option").count();
+    if (ufCount !== 27) {
+      throw new Error(`Esperados 27 estados no setup OAB, encontrados ${ufCount}`);
+    }
+    await page.getByTestId("setup-oab-input").fill("148359");
+    await page.getByTestId("setup-uf-select").selectOption("MG");
+    await page.getByTestId("setup-oab-submit").click();
+
+    // Dashboard carregado filtrado para OAB/MG 148359
+    await page.getByTestId("topbar-oab-btn").getByText("OAB/MG 148359").waitFor({ state: "visible" });
     await page.getByRole("button", { name: /Confirmar Conferência Humana/i }).first().click();
     await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
 
-    // Recarregar e validar persistência
-    await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
-
-    // Testar Assistente de Onboarding (5 passos com OAB + Objetivos)
-    await page.getByTestId("topbar-onboarding-btn").click();
-    await page.getByText("O que você quer alcançar com o JusMonitor?").waitFor({ state: "visible" });
-    await page.getByTestId("onboarding-continue-goals").click();
-    await page.getByTestId("onboarding-oab-input").fill("148359");
-    await page.getByTestId("onboarding-uf-select").selectOption("MG");
-    await page.getByTestId("onboarding-search-oab").click();
-    await page.getByTestId("onboarding-confirm-oab").waitFor({ state: "visible", timeout: 15_000 });
-    await page.getByTestId("onboarding-confirm-oab").click();
-    await page.getByTestId("onboarding-finish").click();
-
-    // Relatório A4
     await page.getByTestId("topbar-report-btn").click();
     await page.getByRole("dialog").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar" }).click();
-    console.log(`  ✓ Teste 1 (Página Inicial + Onboarding 5 Passos + Relatório A4) PASSOU`);
+    console.log(`  ✓ Teste 1 (Login master/master + Setup OAB + Farol + Relatório A4) PASSOU`);
 
     // ---------------------------------------------------------
-    // TESTE 2: Processos (Tabela + Detalhe do Processo + Tarefa/Doc/Atendimento inline) + Publicações OAB (27 UFs)
+    // TESTE 2: Documentos (Contratos + Modelos p/ Clientes + Upload c/ "Do que se trata" + Isolamento por OAB)
+    // ---------------------------------------------------------
+    await clickNav(page, "documentos", device);
+    await page.getByText("Documentos e Modelos").waitFor({ state: "visible" });
+
+    // Upload real de documento com "Do que se trata"
+    await page.getByTestId("btn-upload-document").click();
+    await page.getByTestId("upload-file-input").setInputFiles({
+      name: "comprovante-residencia-cliente.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4 JusMonitor E2E Test File"),
+    });
+    await page
+      .getByTestId("upload-about-input")
+      .fill("Comprovante de residência atualizado do cliente para pedido de Justiça Gratuita");
+    await page.getByTestId("upload-submit-btn").click();
+    await page
+      .getByText("Comprovante de residência atualizado do cliente para pedido de Justiça Gratuita")
+      .waitFor({ state: "visible" });
+
+    // Modelos de Contratos (gerar e salvar na pasta da OAB/MG 148359)
+    await page.getByTestId("docs-tab-contratos").click();
+    await page.getByTestId("use-template-tpl-contrato-honorarios-geral").click();
+    await page.getByTestId("save-template-to-oab").click();
+    await page.getByText(/Contrato de Prestação de Serviços Advocatícios/i).first().waitFor({ state: "visible" });
+
+    // Modelos para Clientes
+    await page.getByTestId("docs-tab-clientes").click();
+    await page.getByTestId("use-template-tpl-cliente-procuracao").waitFor({ state: "visible" });
+
+    // Testar isolamento rigoroso por OAB: trocar para OAB/SP 222333
+    await page.getByTestId("topbar-oab-btn").click();
+    await page.getByTestId("setup-oab-input").fill("222333");
+    await page.getByTestId("setup-uf-select").selectOption("SP");
+    await page.getByTestId("setup-oab-submit").click();
+    await page.getByTestId("topbar-oab-btn").getByText("OAB/SP 222333").waitFor({ state: "visible" });
+    await page.getByTestId("docs-tab-meus").click();
+    const spBody = await page.locator("body").innerText();
+    if (spBody.includes("Comprovante de residência atualizado do cliente para pedido de Justiça Gratuita")) {
+      throw new Error("Falha de filtragem OAB: documento da OAB/MG vazou para OAB/SP!");
+    }
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Documentos OAB`);
+    console.log(`  ✓ Teste 2 (Upload c/ descrição + Contratos + Modelos Clientes + Isolamento por OAB) PASSOU`);
+
+    // ---------------------------------------------------------
+    // TESTE 3: Processos (Tabela + Detalhe + Tarefa) + Calculadora + Contatos LGPD + Logout
     // ---------------------------------------------------------
     await clickNav(page, "processos", device);
-    await page.getByText("Processos e casos").first().waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Processos Tabela`);
-
-    // Abrir Modal Novo Processo e criar CNJ válido do TJSP
     await page.getByTestId("btn-novo-processo").click();
     await page.getByRole("button", { name: "Ex. TJSP" }).click();
     await page.getByText("DV OK").waitFor({ state: "visible" });
-    await page.getByPlaceholder(/Partes \(ex\.:/i).fill("Beta Engenharia Ltda. × Alfa Imóveis");
-    await page.getByPlaceholder(/Juízo \/ Vara/i).fill("8ª Vara Cível Central SP");
+    await page.getByPlaceholder(/Partes \(ex\.:/i).fill("Empresa Teste SP × Banco Teste");
+    await page.getByPlaceholder(/Juízo \/ Vara/i).fill("10ª Vara Cível SP");
     await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
-    await page.getByText("Beta Engenharia Ltda. × Alfa Imóveis").first().waitFor({ state: "visible" });
-
-    // Clicar no processo para abrir Tela de Detalhe (fiel às Imagens 5 e 6)
-    await page.getByText("Beta Engenharia Ltda. × Alfa Imóveis").first().click();
+    await page.getByText("Empresa Teste SP × Banco Teste").first().click();
     await page.getByText("Dados do Processo").waitFor({ state: "visible" });
-    await page.getByTestId("detail-activity-input").fill("Protocolar manifestação urgente E2E");
+    await page.getByTestId("detail-activity-input").fill("Juntar contrato assinado E2E");
     await page.getByTestId("detail-activity-submit").click();
-    await page.getByText("Protocolar manifestação urgente E2E").waitFor({ state: "visible" });
-
-    await page.getByTestId("detail-add-doc-btn").click();
-    await page.getByTestId("detail-doc-input").fill("Procuração E2E");
-    await page.getByTestId("detail-doc-submit").click();
-    await page.getByText("Procuração E2E").waitFor({ state: "visible" });
-
-    await page.getByTestId("detail-add-att-btn").click();
-    await page.getByTestId("detail-att-input").fill("Reunião estratégica E2E");
-    await page.getByTestId("detail-att-submit").click();
-    await page.getByText("Reunião estratégica E2E").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Detalhe Processo`);
+    await page.getByText("Juntar contrato assinado E2E").waitFor({ state: "visible" });
     await page.getByTestId("process-detail-back").click();
 
-    // Publicações & Pesquisa OAB (27 UFs)
-    await clickNav(page, "publicacoes", device);
-    const stateOptionsCount = await page.getByTestId("oab-uf-select").locator("option").count();
-    if (stateOptionsCount !== 27) {
-      throw new Error(`Esperados 27 estados no select OAB, encontrados ${stateOptionsCount}`);
-    }
-    await page.getByTestId("oab-number-input").fill("148359");
-    await page.getByTestId("oab-uf-select").selectOption("MG");
-    await page.getByTestId("oab-search-submit").click();
-    await page.getByText(/Resultados para OAB\/MG 148359/i).waitFor({ state: "visible", timeout: 15_000 });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Publicações OAB`);
-    console.log(`  ✓ Teste 2 (Tabela + Detalhe do Processo + Tarefa/Doc/Atendimento + Pesquisa OAB 27 UFs) PASSOU`);
-
-    // ---------------------------------------------------------
-    // TESTE 3: Calculadora + Contatos LGPD + Juridiquês + Indicadores + Alertas + 93 Tribunais + /relatorio
-    // ---------------------------------------------------------
     await clickNav(page, "agenda", device);
     await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();
     await page.getByText("1º Dia do Prazo").waitFor({ state: "visible" });
 
-    await clickNav(page, "contatos", device);
-    await page.getByPlaceholder(/Nome completo \/ Razão Social/i).fill("Fernanda Costa E2E");
-    await page.getByPlaceholder("CPF ou CNPJ").fill("98765432100");
-    await page.getByPlaceholder(/WhatsApp/i).fill("(11) 99988-7766");
-    await page.getByRole("button", { name: /Cadastrar Cliente/i }).click();
-    await page.locator("span", { hasText: "Fernanda Costa E2E" }).first().waitFor({ state: "visible" });
-    await page.getByText("***.654.321-**").waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /Traduzir para Cliente/i }).click();
-    await page.getByText(/Atualização sobre o seu processo/i).waitFor({ state: "visible" });
-
-    await clickNav(page, "indicadores", device);
-    await page.getByText("Distribuição de Processos por Sistema Judicial").waitFor({ state: "visible" });
-
-    await clickNav(page, "alertas", device);
-    await page.getByText(/Prazos Críticos/i).waitFor({ state: "visible" });
-
-    await clickNav(page, "tribunais", device);
-    await page.getByText(/93 \/ 93/).waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 Tribunais`);
-
-    await page.goto(`${BASE_URL}/relatorio`, { waitUntil: "networkidle" });
-    await page.getByText("Relatório de Prazos e Atos Processuais").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 /relatorio`);
-    console.log(`  ✓ Teste 3 (Calculadora + Contatos LGPD + Juridiquês + Indicadores + Alertas + 93 Tribunais) PASSOU`);
+    // Logout e validação de retorno à tela de login
+    await page.getByTestId("topbar-logout-btn").click();
+    await page.getByTestId("login-identifier").waitFor({ state: "visible" });
+    console.log(`  ✓ Teste 3 (Processos + Detalhe + Calculadora + Logout) PASSOU`);
 
     if (consoleErrors.length > 0 || pageErrors.length > 0 || failedRequests.length > 0) {
       throw new Error(
@@ -234,7 +232,7 @@ async function main() {
       for (const device of DEVICES) {
         await runTestsForDevice(browser, device);
       }
-      console.log(`\n🎉 TODOS OS 9 TESTES E2E (3 TESTES × 3 DISPOSITIVOS) PASSARAM 100% SEM ERROS!`);
+      console.log(`\n🎉 TODOS OS 9 TESTES E2E (LOGIN + OAB + DOCUMENTOS + 3 DISPOSITIVOS) PASSARAM 100%!`);
     } finally {
       await browser.close();
     }

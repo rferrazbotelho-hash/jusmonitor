@@ -4,8 +4,11 @@ import {
   BRAZILIAN_COURTS_CATALOG,
   buildValidCnjNumber,
   calculateDeterministicDeadline,
+  getPriorityCourtsForUf,
   maskCpfCnpj,
+  normalizeOabNumber,
   parseCnjNumber,
+  type BrazilianUf,
   type CreateClientInput,
   type CreateDeadlineTaskInput,
   type CreateFinancialEntryInput,
@@ -32,7 +35,13 @@ import type {
   WorkspaceProfile,
 } from "@/lib/api-client";
 
-const STORAGE_KEY = "jusmonitor_browser_workspace_v3";
+const STORAGE_KEY = "jusmonitor_browser_workspace_v4";
+
+export function formatOabKey(uf: BrazilianUf | "", num: string): string {
+  const clean = normalizeOabNumber(num);
+  if (!uf || !clean) return "";
+  return `OAB/${uf} ${clean}`;
+}
 
 function simpleDeterministicHex64(input: string): string {
   let h1 = 0xdeadbeef ^ input.length;
@@ -75,250 +84,169 @@ function computeTrafficLight(dueDateIso: string, status: DeadlineStatus): Traffi
   return "GREEN";
 }
 
-export function buildBrowserSeedSnapshot(): DashboardSnapshot {
+function buildSeedRecordsForOab(oabUf: BrazilianUf, oabNumber: string) {
   const nowIso = new Date().toISOString();
   const todayIso = nowIso.slice(0, 10);
+  const ownerOab = formatOabKey(oabUf, oabNumber);
+  const priorityCourts = getPriorityCourtsForUf(oabUf);
+  const stateCourt = priorityCourts.find((c) => c.branch === "ESTADUAL") ?? priorityCourts[0];
+  const federalCourt = priorityCourts.find((c) => c.branch === "FEDERAL") ?? priorityCourts[0];
+  const laborCourt = priorityCourts.find((c) => c.branch === "TRABALHO" && c.acronym !== "TST") ?? priorityCourts[0];
 
-  const cnjSeeu = buildValidCnjNumber({ sequenceNumber: "0000104", year: 2026, segmentCode: "8", tribunalCode: "13", originUnitCode: "0024" });
-  const cnjTjsp = buildValidCnjNumber({ sequenceNumber: "1004821", year: 2026, segmentCode: "8", tribunalCode: "26", originUnitCode: "0100" });
-  const cnjTjmgJpe = buildValidCnjNumber({ sequenceNumber: "1000349", year: 2026, segmentCode: "8", tribunalCode: "13", originUnitCode: "0000" });
-  const cnjTrf4 = buildValidCnjNumber({ sequenceNumber: "5000472", year: 2026, segmentCode: "4", tribunalCode: "04", originUnitCode: "7100" });
-  const cnjTrt2 = buildValidCnjNumber({ sequenceNumber: "1000892", year: 2026, segmentCode: "5", tribunalCode: "02", originUnitCode: "0014" });
-  const cnjTjpr = buildValidCnjNumber({ sequenceNumber: "0004510", year: 2026, segmentCode: "8", tribunalCode: "16", originUnitCode: "0001" });
+  const oabDigits = oabNumber.replace(/\D/g, "").padStart(4, "0").slice(-4);
 
-  const profile: WorkspaceProfile = {
-    lawyerName: "Dr(a). Responsável",
-    email: "advocacia@escritorio.com.br",
-    oabNumber: "148359",
-    oabUf: "MG",
-    oabType: "ADVOGADO",
-    goals: ["Organizar processos e prazos", "Acompanhar publicações"],
-    teamEmails: [],
-    onboardingCompleted: true,
-  };
-
-  const clients: ApiClientRecord[] = [
-    {
-      id: "cli-001",
-      name: "Construtora Horizonte Ltda.",
-      type: "PJ",
-      documentMasked: maskCpfCnpj("12345678000199"),
-      email: "juridico@horizonte.exemplo.com.br",
-      phone: "(11) 99876-5432",
-      notes: "Cliente corporativo cível e empresarial — prefere atualizações semanais por WhatsApp.",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-002",
-      name: "Indústria Têxtil Vale Verde Ltda.",
-      type: "PJ",
-      documentMasked: maskCpfCnpj("98765432000155"),
-      email: "diretoria@valeverde.exemplo.com.br",
-      phone: "(51) 99123-4567",
-      notes: "Contencioso tributário federal (TRF4 / eproc).",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-003",
-      name: "Carlos Eduardo Mendes",
-      type: "PF",
-      documentMasked: maskCpfCnpj("12345678901"),
-      email: "familia.mendes@exemplo.com.br",
-      phone: "(31) 98844-2211",
-      notes: "Execução Penal SEEU — contato principal via irmã (Ana Paula).",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-004",
-      name: "Marina Silva Oliveira",
-      type: "PF",
-      documentMasked: maskCpfCnpj("45678912300"),
-      email: "marina.oliveira@exemplo.com.br",
-      phone: "(11) 97766-1100",
-      notes: "Reclamação trabalhista TRT2 (PJe-JT).",
-      createdAt: nowIso,
-    },
-  ];
+  const cnjState = buildValidCnjNumber({
+    sequenceNumber: `100${oabDigits}`,
+    year: 2026,
+    segmentCode: stateCourt.segmentCode,
+    tribunalCode: stateCourt.tribunalCode,
+    originUnitCode: "0001",
+  });
+  const cnjFederal = buildValidCnjNumber({
+    sequenceNumber: `500${oabDigits}`,
+    year: 2026,
+    segmentCode: federalCourt.segmentCode,
+    tribunalCode: federalCourt.tribunalCode,
+    originUnitCode: "7100",
+  });
+  const cnjLabor = buildValidCnjNumber({
+    sequenceNumber: `001${oabDigits}`,
+    year: 2026,
+    segmentCode: laborCourt.segmentCode,
+    tribunalCode: laborCourt.tribunalCode,
+    originUnitCode: "0014",
+  });
+  const cnjSeeu = buildValidCnjNumber({
+    sequenceNumber: `000${oabDigits}`,
+    year: 2026,
+    segmentCode: stateCourt.segmentCode,
+    tribunalCode: stateCourt.tribunalCode,
+    originUnitCode: "0024",
+  });
 
   const processes: ApiProcessRecord[] = [
     {
-      id: "proc-seeu-01",
-      cnjNumber: cnjSeeu,
-      system: "SEEU",
-      court: "TJMG",
-      courtName: "Tribunal de Justiça do Estado — Minas Gerais",
-      uf: "MG",
-      courtUnit: "Vara de Execuções Penais — Belo Horizonte",
-      proceduralClass: "Execução da Pena (SEEU)",
-      subject: "Progressão de Regime / Remição",
-      partiesSummary: "Ministério Público de MG × Carlos Eduardo Mendes",
-      countingRegime: "CPP_CALENDAR_DAYS",
-      sourceUrl: "https://seeu.pje.jus.br/seeu/",
-      responsibleLawyer: "Dr. Rafael Nogueira",
-      caseValueBrl: 0,
-      condemnationValueBrl: 0,
-      distributedAt: "2025-08-14",
-      createdAt: todayIso,
-      authorName: "Ministério Público do Estado de Minas Gerais",
-      authorLawyer: "Promotoria de Execuções Penais",
-      defendantName: "Carlos Eduardo Mendes",
-      defendantLawyer: "Dr. Rafael Nogueira",
-      mainClientRole: "REU",
-      favorite: true,
-      processStatus: "ACTIVE",
-      tags: ["Urgente", "Execução Penal"],
-      clientId: "cli-003",
-      notes: "Contagem em dias corridos sem suspensão de recesso (réu preso).",
-      lastScannedAt: nowIso,
-    },
-    {
-      id: "proc-tjsp-02",
-      cnjNumber: cnjTjsp,
-      system: "ESAJ",
-      court: "TJSP",
-      courtName: "Tribunal de Justiça do Estado — São Paulo",
-      uf: "SP",
-      courtUnit: "14ª Vara Cível — Foro Central João Mendes",
+      id: `proc-${oabUf}-${oabNumber}-1`,
+      cnjNumber: cnjState,
+      system: stateCourt.primarySystem,
+      court: stateCourt.acronym,
+      courtName: stateCourt.name,
+      uf: oabUf,
+      courtUnit: `4ª Vara Cível — Seccional ${oabUf}`,
       proceduralClass: "Procedimento Comum Cível",
-      subject: "Rescisão Contratual e Indenização",
+      subject: "Indenização e Obrigação de Fazer",
       partiesSummary: "Construtora Horizonte Ltda. × Condomínio Parque Sul",
       countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: "https://esaj.tjsp.jus.br/",
-      responsibleLawyer: "Dra. Camila Duarte",
+      sourceUrl: `https://${stateCourt.officialDomain}/`,
+      responsibleLawyer: ownerOab,
       caseValueBrl: 245000,
       condemnationValueBrl: 84500,
       distributedAt: "2025-09-06",
       createdAt: todayIso,
       authorName: "Construtora Horizonte Ltda.",
-      authorLawyer: "Dra. Camila Duarte",
+      authorLawyer: ownerOab,
       defendantName: "Condomínio Parque Sul",
       defendantLawyer: "Dr. Antônio Henrique Pereira",
       mainClientRole: "AUTOR",
       favorite: true,
       processStatus: "ACTIVE",
-      tags: ["Cível", "Sentença"],
+      tags: ["Cível", stateCourt.acronym],
+      ownerOab,
       clientId: "cli-001",
-      notes: "Processo digital e-SAJ com sentença recente.",
+      notes: `Processo vinculado à ${ownerOab}.`,
       lastScannedAt: nowIso,
     },
     {
-      id: "proc-jpe-03",
-      cnjNumber: cnjTjmgJpe,
-      system: "JPE",
-      court: "TJMG",
-      courtName: "Tribunal de Justiça do Estado — Minas Gerais",
-      uf: "MG",
-      courtUnit: "12ª Câmara Cível (2ª Instância — JPE)",
-      proceduralClass: "Agravo de Instrumento",
-      subject: "Tutela Recursal / Desbloqueio SISBAJUD",
-      partiesSummary: "Construtora Horizonte Ltda. × Banco Atlas S.A.",
-      countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: "https://pe.tjmg.jus.br/",
-      responsibleLawyer: "Dra. Camila Duarte",
-      caseValueBrl: 180000,
-      condemnationValueBrl: 0,
-      distributedAt: "2026-01-22",
-      createdAt: todayIso,
-      authorName: "Construtora Horizonte Ltda.",
-      authorLawyer: "Dra. Camila Duarte",
-      defendantName: "Banco Atlas S.A.",
-      defendantLawyer: "Departamento Jurídico Banco Atlas",
-      mainClientRole: "AUTOR",
-      favorite: false,
-      processStatus: "ACTIVE",
-      tags: ["2ª Instância", "Liminar"],
-      clientId: "cli-001",
-      notes: "Aguardando juntada de comprovante atualizado no JPE.",
-      lastScannedAt: nowIso,
-    },
-    {
-      id: "proc-trf4-04",
-      cnjNumber: cnjTrf4,
-      system: "EPROC",
-      court: "TRF4",
-      courtName: "Tribunal Regional Federal da 4ª Região",
-      uf: "BR",
-      courtUnit: "2ª Vara Federal de Porto Alegre",
-      proceduralClass: "Procedimento Comum Tributário",
-      subject: "Exclusão do ICMS da Base do PIS/COFINS",
-      partiesSummary: "Indústria Têxtil Vale Verde Ltda. × União — Fazenda Nacional",
-      countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: "https://eproc.jfrs.jus.br/",
-      responsibleLawyer: "Dr. Henrique Alves",
-      caseValueBrl: 620000,
-      condemnationValueBrl: 0,
-      distributedAt: "2024-11-12",
-      createdAt: todayIso,
-      authorName: "Indústria Têxtil Vale Verde Ltda.",
-      authorLawyer: "Dr. Henrique Alves",
-      defendantName: "União — Fazenda Nacional",
-      defendantLawyer: "PGFN — Procuradoria-Geral da Fazenda Nacional",
-      mainClientRole: "AUTOR",
-      favorite: false,
-      processStatus: "ACTIVE",
-      tags: ["Tributário", "Federal"],
-      clientId: "cli-002",
-      notes: "Contrarrazões de apelação em produção.",
-      lastScannedAt: nowIso,
-    },
-    {
-      id: "proc-trt2-05",
-      cnjNumber: cnjTrt2,
-      system: "PJE",
-      court: "TRT2",
-      courtName: "Tribunal Regional do Trabalho da 2ª Região (SP)",
-      uf: "SP",
-      courtUnit: "14ª Vara do Trabalho de São Paulo",
+      id: `proc-${oabUf}-${oabNumber}-2`,
+      cnjNumber: cnjLabor,
+      system: laborCourt.primarySystem,
+      court: laborCourt.acronym,
+      courtName: laborCourt.name,
+      uf: oabUf,
+      courtUnit: `14ª Vara do Trabalho — ${laborCourt.acronym}`,
       proceduralClass: "Ação Trabalhista — Rito Ordinário",
-      subject: "Horas Extras e Vínculo Empregatício",
+      subject: "Horas Extras e Verbas Rescisórias",
       partiesSummary: "Marina Silva Oliveira × TechNova Sistemas Ltda.",
       countingRegime: "CLT_BUSINESS_DAYS",
-      sourceUrl: "https://pje.trt2.jus.br/",
-      responsibleLawyer: "Dra. Camila Duarte",
+      sourceUrl: `https://${laborCourt.officialDomain}/`,
+      responsibleLawyer: ownerOab,
       caseValueBrl: 176514.67,
       condemnationValueBrl: 0,
-      distributedAt: "2025-09-06",
+      distributedAt: "2025-11-12",
       createdAt: todayIso,
       authorName: "Marina Silva Oliveira",
-      authorLawyer: "Dra. Camila Duarte",
+      authorLawyer: ownerOab,
       defendantName: "TechNova Sistemas Ltda.",
       defendantLawyer: "Dr. Marcos Vinícius Rocha",
       mainClientRole: "AUTOR",
       favorite: true,
       processStatus: "ACTIVE",
-      tags: ["Trabalhista", "Recurso"],
+      tags: ["Trabalhista", laborCourt.acronym],
+      ownerOab,
       clientId: "cli-004",
-      notes: "Prazo de 8 dias úteis (Art. 775 CLT) para Recurso Ordinário.",
+      notes: "Prazo de 8 dias úteis (Art. 775 CLT).",
       lastScannedAt: nowIso,
     },
     {
-      id: "proc-tjpr-06",
-      cnjNumber: cnjTjpr,
-      system: "PROJUDI",
-      court: "TJPR",
-      courtName: "Tribunal de Justiça do Estado — Paraná",
-      uf: "PR",
-      courtUnit: "3ª Vara Cível de Curitiba",
-      proceduralClass: "Ação de Cobrança",
-      subject: "Prestação de Serviços — Laudo Contábil",
-      partiesSummary: "Indústria Têxtil Vale Verde Ltda. × Distribuidora Araucária",
+      id: `proc-${oabUf}-${oabNumber}-3`,
+      cnjNumber: cnjFederal,
+      system: federalCourt.primarySystem,
+      court: federalCourt.acronym,
+      courtName: federalCourt.name,
+      uf: oabUf,
+      courtUnit: `2ª Vara Federal Cível — ${federalCourt.acronym}`,
+      proceduralClass: "Procedimento Comum Tributário",
+      subject: "Restituição de Indébito Tributário",
+      partiesSummary: "Indústria Têxtil Vale Verde Ltda. × União — Fazenda Nacional",
       countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: "https://projudi.tjpr.jus.br/",
-      responsibleLawyer: "Dr. Henrique Alves",
-      caseValueBrl: 112000,
+      sourceUrl: `https://${federalCourt.officialDomain}/`,
+      responsibleLawyer: ownerOab,
+      caseValueBrl: 620000,
       condemnationValueBrl: 0,
       distributedAt: "2025-05-19",
       createdAt: todayIso,
       authorName: "Indústria Têxtil Vale Verde Ltda.",
-      authorLawyer: "Dr. Henrique Alves",
-      defendantName: "Distribuidora Araucária Ltda.",
-      defendantLawyer: "Dra. Beatriz Lemos",
+      authorLawyer: ownerOab,
+      defendantName: "União — Fazenda Nacional",
+      defendantLawyer: "PGFN",
       mainClientRole: "AUTOR",
       favorite: false,
       processStatus: "ACTIVE",
-      tags: ["Perícia", "Cível"],
+      tags: ["Federal", federalCourt.acronym],
+      ownerOab,
       clientId: "cli-002",
-      notes: "Vista sobre laudo pericial contábil no PROJUDI.",
+      notes: "Contrarrazões de apelação.",
+      lastScannedAt: nowIso,
+    },
+    {
+      id: `proc-${oabUf}-${oabNumber}-4`,
+      cnjNumber: cnjSeeu,
+      system: "SEEU",
+      court: stateCourt.acronym,
+      courtName: stateCourt.name,
+      uf: oabUf,
+      courtUnit: `Vara de Execuções Penais — ${oabUf}`,
+      proceduralClass: "Execução da Pena (SEEU)",
+      subject: "Progressão de Regime / Remição",
+      partiesSummary: `Ministério Público (${oabUf}) × Carlos Eduardo Mendes`,
+      countingRegime: "CPP_CALENDAR_DAYS",
+      sourceUrl: "https://seeu.pje.jus.br/seeu/",
+      responsibleLawyer: ownerOab,
+      caseValueBrl: 0,
+      condemnationValueBrl: 0,
+      distributedAt: "2025-08-14",
+      createdAt: todayIso,
+      authorName: `Ministério Público (${oabUf})`,
+      authorLawyer: "Promotoria de Execuções Penais",
+      defendantName: "Carlos Eduardo Mendes",
+      defendantLawyer: ownerOab,
+      mainClientRole: "REU",
+      favorite: false,
+      processStatus: "ACTIVE",
+      tags: ["SEEU", "Urgente"],
+      ownerOab,
+      clientId: "cli-003",
+      notes: "Dias corridos sem suspensão de recesso (réu preso).",
       lastScannedAt: nowIso,
     },
   ];
@@ -331,7 +259,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     extraHolidays: [],
     isDjeDisponibilizacao: false,
   });
-  const calcTjsp = calculateDeterministicDeadline({
+  const calcState = calculateDeterministicDeadline({
     triggerDate: offsetIsoFromToday(-2),
     days: 5,
     regime: "CPC_BUSINESS_DAYS",
@@ -339,7 +267,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     extraHolidays: [],
     isDjeDisponibilizacao: false,
   });
-  const calcTrt2 = calculateDeterministicDeadline({
+  const calcLabor = calculateDeterministicDeadline({
     triggerDate: offsetIsoFromToday(-1),
     days: 8,
     regime: "CLT_BUSINESS_DAYS",
@@ -347,16 +275,8 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     extraHolidays: [],
     isDjeDisponibilizacao: false,
   });
-  const calcTrf4 = calculateDeterministicDeadline({
+  const calcFederal = calculateDeterministicDeadline({
     triggerDate: offsetIsoFromToday(-4),
-    days: 15,
-    regime: "CPC_BUSINESS_DAYS",
-    doubleDeadline: false,
-    extraHolidays: [],
-    isDjeDisponibilizacao: false,
-  });
-  const calcTjpr = calculateDeterministicDeadline({
-    triggerDate: offsetIsoFromToday(0),
     days: 15,
     regime: "CPC_BUSINESS_DAYS",
     doubleDeadline: false,
@@ -372,7 +292,6 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     suggestedAct: string,
     literalExcerpt: string,
     aiCategory: string,
-    aiRationale: string,
     urgency: UrgencyLevel,
     status: DeadlineStatus = "OPEN"
   ): ApiDeadlineRecord => ({
@@ -387,7 +306,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     suggestedAct,
     literalExcerpt,
     aiCategory,
-    aiRationale,
+    aiRationale: `Prazo determinístico vinculado à ${ownerOab}.`,
     regime: calc.regime,
     triggerDate: calc.triggerDate,
     publicationDate: calc.publicationDate,
@@ -404,211 +323,116 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     reviewedBy: null,
     reviewedAt: null,
     reviewNotes: null,
-    sha256Hash: simpleDeterministicHex64(`${proc.cnjNumber}|${literalExcerpt}`),
+    sha256Hash: simpleDeterministicHex64(`${ownerOab}|${proc.cnjNumber}|${literalExcerpt}`),
     sourceUrl: proc.sourceUrl,
     scannedAt: nowIso,
   });
 
   const deadlines: ApiDeadlineRecord[] = [
     makeDeadline(
-      "dl-seeu-001",
-      processes[0],
+      `dl-${oabUf}-${oabNumber}-1`,
+      processes[3],
       calcSeeu,
-      "Indeferimento de progressão de regime (SEEU)",
-      "Interpor Agravo em Execução (Art. 197 LEP / Súmula 700 STF) impugnando a ausência de fundamentação concreta do requisito subjetivo.",
+      `Indeferimento de progressão de regime (SEEU ${oabUf})`,
+      "Interpor Agravo em Execução (Art. 197 LEP / Súmula 700 STF) impugnando o requisito subjetivo.",
       "Indefiro, por ora, o pedido de progressão ao regime semiaberto. Intime-se a Defesa pelo prazo legal de 05 (cinco) dias.",
       "EXECUCAO_PENAL_INCIDENTE",
-      "Decisão em execução penal sujeita a contagem em dias corridos (Art. 798 CPP).",
       "CRITICAL"
     ),
     makeDeadline(
-      "dl-tjsp-002",
-      processes[1],
-      calcTjsp,
-      "Sentença parcial — omissão em honorários (e-SAJ TJSP)",
-      "Opor Embargos de Declaração (Art. 1.022 CPC) para suprir omissão na base de cálculo dos honorários sucumbenciais.",
+      `dl-${oabUf}-${oabNumber}-2`,
+      processes[0],
+      calcState,
+      `Sentença parcial — omissão em honorários (${stateCourt.acronym})`,
+      "Opor Embargos de Declaração (Art. 1.022 CPC) para suprir omissão na base de cálculo dos honorários.",
       "Julgo parcialmente procedentes os pedidos iniciais para condenar a ré ao pagamento de R$ 84.500,00. Publique-se. Intimem-se.",
       "SENTENCA_OU_DECISAO",
-      "Sentença em processo cível no e-SAJ (TJSP) com prazo de 5 dias úteis para Embargos.",
       "CRITICAL"
     ),
     makeDeadline(
-      "dl-trt2-003",
-      processes[4],
-      calcTrt2,
-      "Sentença trabalhista — prazo de Recurso Ordinário (PJe TRT2)",
-      "Interpor Recurso Ordinário (Art. 895 CLT) com preparo recursal e impugnação da jornada arbitrada.",
-      "Julgo procedente em parte a reclamação trabalhista. Custas pela reclamada. Intimem-se as partes pelo DEJT (prazo de 8 dias úteis — Art. 775 CLT).",
+      `dl-${oabUf}-${oabNumber}-3`,
+      processes[1],
+      calcLabor,
+      `Sentença trabalhista — Recurso Ordinário (${laborCourt.acronym})`,
+      "Interpor Recurso Ordinário (Art. 895 CLT) dentro do prazo de 8 dias úteis trabalhistas.",
+      "Julgo procedente em parte a reclamação trabalhista. Intimem-se as partes pelo DEJT (Art. 775 CLT).",
       "RECURSO_OU_CONTRARRAZOES",
-      "Sentença trabalhista (TRT2) sujeita à contagem em dias úteis trabalhistas (Art. 775 CLT).",
       "HIGH",
       "IN_PROGRESS"
     ),
     makeDeadline(
-      "dl-trf4-004",
-      processes[3],
-      calcTrf4,
-      "Intimação para Contrarrazões de Apelação (eproc TRF4)",
-      "Protocolar Contrarrazões de Apelação (Art. 1.010 §1º CPC) defendendo a manutenção integral da sentença tributária.",
+      `dl-${oabUf}-${oabNumber}-4`,
+      processes[2],
+      calcFederal,
+      `Intimação para Contrarrazões de Apelação (${federalCourt.acronym})`,
+      "Protocolar Contrarrazões de Apelação (Art. 1.010 §1º CPC) em 15 dias úteis.",
       "Intime-se a parte apelada para apresentar contrarrazões ao recurso de apelação interposto pela União no prazo de 15 (quinze) dias úteis.",
       "RECURSO_OU_CONTRARRAZOES",
-      "Abertura formal de vista para contrarrazões no eproc (TRF4).",
       "HIGH"
     ),
-    makeDeadline(
-      "dl-tjpr-005",
-      processes[5],
-      calcTjpr,
-      "Vista sobre Laudo Pericial Contábil (PROJUDI TJPR)",
-      "Manifestar-se sobre o laudo pericial contábil (Art. 477 §1º CPC), juntando parecer do assistente técnico.",
-      "Juntado o laudo pericial judicial nos autos do PROJUDI. Intimem-se as partes para manifestação em 15 (quinze) dias úteis.",
-      "INTIMACAO_MANIFESTACAO",
-      "Disponibilização de laudo pericial com prazo comum de 15 dias úteis.",
-      "MEDIUM"
-    ),
-  ];
-
-  const activities: ApiProcessActivity[] = [
-    {
-      id: "act-001",
-      cnjNumber: cnjTjsp,
-      type: "TAREFA",
-      description: "Revisar memória de cálculo dos honorários sucumbenciais antes dos Embargos",
-      dueDate: offsetIsoFromToday(2),
-      done: false,
-      createdAt: nowIso,
-    },
-    {
-      id: "act-002",
-      cnjNumber: cnjTrt2,
-      type: "PRAZO",
-      description: "Conferir guia de depósito recursal e custas para Recurso Ordinário",
-      dueDate: offsetIsoFromToday(4),
-      done: false,
-      createdAt: nowIso,
-    },
-    {
-      id: "act-003",
-      cnjNumber: cnjSeeu,
-      type: "TAREFA",
-      description: "Solicitar certidão carcerária atualizada para instruir Agravo em Execução",
-      dueDate: offsetIsoFromToday(1),
-      done: false,
-      createdAt: nowIso,
-    },
-  ];
-
-  const attendances: ApiAttendanceRecord[] = [
-    {
-      id: "att-001",
-      cnjNumber: cnjTjsp,
-      clientName: "Construtora Horizonte Ltda.",
-      subject: "Alinhamento sobre sentença parcial e estratégia de Embargos",
-      channel: "VIDEO",
-      notes: "Diretoria autorizou oposição de Embargos de Declaração para majoração de honorários.",
-      status: "DONE",
-      createdAt: nowIso,
-    },
-    {
-      id: "att-002",
-      cnjNumber: cnjSeeu,
-      clientName: "Carlos Eduardo Mendes",
-      subject: "Atualização à família sobre decisão no SEEU",
-      channel: "WHATSAPP",
-      notes: "Explicado o prazo de 5 dias corridos para Agravo em Execução e próximos passos.",
-      status: "OPEN",
-      createdAt: nowIso,
-    },
   ];
 
   const documents: ApiDocumentRecord[] = [
     {
-      id: "doc-001",
-      cnjNumber: cnjTjsp,
-      title: "Contrato de Honorários Advocatícios — Construtora Horizonte",
+      id: `doc-${oabUf}-${oabNumber}-1`,
+      ownerOab,
+      cnjNumber: cnjState,
+      title: `Contrato de Honorários — Construtora Horizonte (${ownerOab})`,
       category: "CONTRATO",
-      fileName: "contrato-honorarios-horizonte-2025.pdf",
+      aboutDescription: "Contrato assinado de prestação de serviços advocatícios cíveis com honorários fixos e cláusula de sucumbência.",
+      fileName: `contrato-honorarios-${oabUf.toLowerCase()}-${oabNumber}.pdf`,
+      mimeType: "application/pdf",
       sizeKb: 412,
-      notes: "Assinado digitalmente via ICP-Brasil.",
+      notes: `Vinculado à ${ownerOab}.`,
       uploadedAt: nowIso,
     },
     {
-      id: "doc-002",
-      cnjNumber: cnjTrt2,
-      title: "Procuração Ad Judicia — Marina Silva Oliveira",
+      id: `doc-${oabUf}-${oabNumber}-2`,
+      ownerOab,
+      cnjNumber: cnjLabor,
+      title: `Procuração Ad Judicia — Marina Silva Oliveira (${ownerOab})`,
       category: "PROCURACAO",
-      fileName: "procuracao-marina-oliveira.pdf",
+      aboutDescription: "Procuração judicial e extrajudicial assinada pela cliente com poderes especiais do Art. 105 do CPC.",
+      fileName: `procuracao-marina-${oabUf.toLowerCase()}.pdf`,
+      mimeType: "application/pdf",
       sizeKb: 185,
-      notes: "Com poderes especiais para transigir e receber.",
-      uploadedAt: nowIso,
-    },
-    {
-      id: "doc-003",
-      cnjNumber: cnjTjpr,
-      title: "Laudo Pericial Contábil — Juízo 3ª Vara Cível Curitiba",
-      category: "LAUDO",
-      fileName: "laudo-pericial-contabil-projudi.pdf",
-      sizeKb: 1640,
-      notes: "Encaminhado ao assistente técnico para parecer divergente.",
+      notes: "Documento pronto para protocolo.",
       uploadedAt: nowIso,
     },
   ];
 
   const intimations: ApiIntimationRecord[] = [
     {
-      id: "int-jpe-101",
-      cnjNumber: cnjTjmgJpe,
-      system: "JPE",
-      court: "TJMG",
-      courtUnit: "12ª Câmara Cível (JPE 2º Grau)",
-      partiesSummary: "Construtora Horizonte Ltda. × Banco Atlas S.A.",
+      id: `int-${oabUf}-${oabNumber}-1`,
+      cnjNumber: cnjState,
+      system: stateCourt.primarySystem,
+      court: stateCourt.acronym,
+      courtUnit: processes[0].courtUnit,
+      partiesSummary: processes[0].partiesSummary,
       expeditionDate: offsetIsoFromToday(-3),
       tacitScienceDeadlineDate: offsetIsoFromToday(7),
       status: "PENDING_NON_OPENED",
-      summary:
-        "Intimação de despacho do Relator listada em modo somente leitura (NÃO ABERTA — Trava Anti-Ciência ativa).",
-      rawContent:
-        "Expediente JPE #44120 | Prazo de graça para ciência tácita: 10 dias (Lei 11.419/2006).",
-      statutoryDays: 5,
-      sha256Hash: simpleDeterministicHex64(`INT|${cnjTjmgJpe}|44120`),
-      sourceUrl: "https://pe.tjmg.jus.br/",
-      scannedAt: nowIso,
-    },
-    {
-      id: "int-eproc-102",
-      cnjNumber: cnjTrf4,
-      system: "EPROC",
-      court: "TRF4",
-      courtUnit: "2ª Vara Federal de Porto Alegre",
-      partiesSummary: "Indústria Têxtil Vale Verde Ltda. × União",
-      expeditionDate: offsetIsoFromToday(-6),
-      tacitScienceDeadlineDate: offsetIsoFromToday(4),
-      status: "PENDING_NON_OPENED",
-      summary:
-        "Intimação pendente próxima da ciência tácita (faltam 4 dias). Agente preservou o estado NÃO ABERTO.",
-      rawContent:
-        "Evento 68 — Intimação eletrônica eproc aguardando abertura de prazo pelo advogado.",
+      summary: `Intimação listada em modo somente leitura para ${ownerOab} (NÃO ABERTA — Trava Anti-Ciência ativa).`,
+      rawContent: `Expediente ${stateCourt.acronym} | Prazo de graça de 10 dias (Lei 11.419/2006).`,
       statutoryDays: 15,
-      sha256Hash: simpleDeterministicHex64(`INT|${cnjTrf4}|68`),
-      sourceUrl: "https://eproc.jfrs.jus.br/",
+      sha256Hash: simpleDeterministicHex64(`INT|${ownerOab}|${cnjState}`),
+      sourceUrl: processes[0].sourceUrl,
       scannedAt: nowIso,
     },
     {
-      id: "int-seeu-103",
+      id: `int-${oabUf}-${oabNumber}-2`,
       cnjNumber: cnjSeeu,
       system: "SEEU",
-      court: "TJMG",
-      courtUnit: "Vara de Execuções Penais — Belo Horizonte",
-      partiesSummary: "Ministério Público de MG × Carlos Eduardo Mendes",
+      court: stateCourt.acronym,
+      courtUnit: processes[3].courtUnit,
+      partiesSummary: processes[3].partiesSummary,
       expeditionDate: offsetIsoFromToday(-1),
       tacitScienceDeadlineDate: offsetIsoFromToday(9),
       status: "PENDING_NON_OPENED",
-      summary:
-        "Intimação sobre atestado de remição por trabalho na Mesa do Advogado SEEU (ciência preservada).",
-      rawContent:
-        "Expediente SEEU #88310 | Intimação da Defesa sobre cálculo atualizado de remição.",
+      summary: "Intimação sobre cálculo de remição no SEEU (ciência preservada pelo modo somente leitura).",
+      rawContent: "Expediente SEEU | Intimação da Defesa sobre atestado de trabalho.",
       statutoryDays: 5,
-      sha256Hash: simpleDeterministicHex64(`INT|${cnjSeeu}|88310`),
+      sha256Hash: simpleDeterministicHex64(`INT|${ownerOab}|${cnjSeeu}`),
       sourceUrl: "https://seeu.pje.jus.br/seeu/",
       scannedAt: nowIso,
     },
@@ -631,27 +455,104 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     scannedAt: d.scannedAt,
   }));
 
+  return { processes, deadlines, documents, intimations, movements };
+}
+
+export function buildBrowserSeedSnapshot(): DashboardSnapshot {
+  const nowIso = new Date().toISOString();
+
+  const profile: WorkspaceProfile = {
+    lawyerName: "Advogado(a) Responsável",
+    email: "master@jusmonitor.local",
+    oabNumber: "",
+    oabUf: "MG",
+    oabType: "ADVOGADO",
+    goals: [],
+    teamEmails: [],
+    oabConfigured: false,
+    onboardingCompleted: false,
+  };
+
+  const clients: ApiClientRecord[] = [
+    {
+      id: "cli-001",
+      name: "Construtora Horizonte Ltda.",
+      type: "PJ",
+      documentMasked: maskCpfCnpj("12345678000199"),
+      email: "juridico@horizonte.exemplo.com.br",
+      phone: "(11) 99876-5432",
+      notes: "Cliente corporativo cível e empresarial.",
+      createdAt: nowIso,
+    },
+    {
+      id: "cli-002",
+      name: "Indústria Têxtil Vale Verde Ltda.",
+      type: "PJ",
+      documentMasked: maskCpfCnpj("98765432000155"),
+      email: "diretoria@valeverde.exemplo.com.br",
+      phone: "(51) 99123-4567",
+      notes: "Contencioso tributário federal.",
+      createdAt: nowIso,
+    },
+    {
+      id: "cli-003",
+      name: "Carlos Eduardo Mendes",
+      type: "PF",
+      documentMasked: maskCpfCnpj("12345678901"),
+      email: "familia.mendes@exemplo.com.br",
+      phone: "(31) 98844-2211",
+      notes: "Execução Penal SEEU.",
+      createdAt: nowIso,
+    },
+    {
+      id: "cli-004",
+      name: "Marina Silva Oliveira",
+      type: "PF",
+      documentMasked: maskCpfCnpj("45678912300"),
+      email: "marina.oliveira@exemplo.com.br",
+      phone: "(11) 97766-1100",
+      notes: "Reclamação trabalhista.",
+      createdAt: nowIso,
+    },
+  ];
+
+  const defaultSeed = buildSeedRecordsForOab("MG", "148359");
+
+  const activities: ApiProcessActivity[] = [
+    {
+      id: "act-001",
+      cnjNumber: defaultSeed.processes[0].cnjNumber,
+      type: "TAREFA",
+      description: "Revisar memória de cálculo dos honorários sucumbenciais",
+      dueDate: offsetIsoFromToday(2),
+      done: false,
+      createdAt: nowIso,
+    },
+  ];
+
+  const attendances: ApiAttendanceRecord[] = [
+    {
+      id: "att-001",
+      cnjNumber: defaultSeed.processes[0].cnjNumber,
+      clientName: "Construtora Horizonte Ltda.",
+      subject: "Alinhamento sobre sentença parcial e Embargos",
+      channel: "VIDEO",
+      notes: "Diretoria autorizou oposição de Embargos de Declaração.",
+      status: "DONE",
+      createdAt: nowIso,
+    },
+  ];
+
   const events: ApiEventRecord[] = [
     {
       id: "evt-001",
-      cnjNumber: cnjTrt2,
-      title: "Audiência de Instrução e Julgamento — 14ª VT São Paulo",
+      cnjNumber: defaultSeed.processes[1].cnjNumber,
+      title: "Audiência de Instrução e Julgamento",
       type: "AUDIENCIA_INSTRUCAO",
       startsAt: `${offsetIsoFromToday(2)}T14:00:00-03:00`,
-      locationOrLink: "Videoconferência Zoom TRT2 (Sala 14)",
-      responsibleLawyer: "Dra. Camila Duarte",
-      notes: "Enviar link para cliente com 24h de antecedência.",
-      completed: false,
-    },
-    {
-      id: "evt-002",
-      cnjNumber: cnjTjmgJpe,
-      title: "Despacho com Desembargador Relator (Memorial Tutela Recursal)",
-      type: "DESPACHO_JUIZ",
-      startsAt: `${offsetIsoFromToday(1)}T10:30:00-03:00`,
-      locationOrLink: "Balcão Virtual — 12ª Câmara Cível TJMG",
-      responsibleLawyer: "Dra. Camila Duarte",
-      notes: "Apresentar comprovante SISBAJUD atualizado.",
+      locationOrLink: "Videoconferência Zoom / Balcão Virtual",
+      responsibleLawyer: "OAB/MG 148359",
+      notes: "Enviar link ao cliente 24h antes.",
       completed: false,
     },
   ];
@@ -659,10 +560,10 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   const finance: ApiFinancialRecord[] = [
     {
       id: "fin-001",
-      cnjNumber: cnjTjsp,
+      cnjNumber: defaultSeed.processes[0].cnjNumber,
       clientId: "cli-001",
       clientName: "Construtora Horizonte Ltda.",
-      description: "Honorários contratuais mensais — Retainer Cível (Parcela 3/12)",
+      description: "Honorários contratuais mensais — Retainer Cível",
       type: "HONORARIO",
       direction: "INCOME",
       amountBrl: 8500,
@@ -672,10 +573,10 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     },
     {
       id: "fin-002",
-      cnjNumber: cnjTrf4,
+      cnjNumber: defaultSeed.processes[2].cnjNumber,
       clientId: "cli-002",
       clientName: "Indústria Têxtil Vale Verde Ltda.",
-      description: "Honorários Contrarrazões de Apelação Tributária (TRF4)",
+      description: "Honorários Contrarrazões de Apelação Tributária",
       type: "HONORARIO",
       direction: "INCOME",
       amountBrl: 12000,
@@ -683,93 +584,26 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       status: "PAID",
       paidAt: nowIso,
     },
-    {
-      id: "fin-003",
-      cnjNumber: cnjTrt2,
-      clientId: "cli-004",
-      clientName: "Marina Silva Oliveira",
-      description: "Preparo recursal / Guia GRU custas processuais",
-      type: "CUSTA",
-      direction: "EXPENSE",
-      amountBrl: 640.5,
-      dueDate: offsetIsoFromToday(4),
-      status: "PENDING",
-      paidAt: null,
-    },
   ];
 
   const scanLogs: ApiScanLogRecord[] = [
     {
       id: "scan-001",
       agentId: "desktop-adv-01-win",
-      agentVersion: "1.0.0",
-      system: "ESAJ",
-      court: "TJSP",
-      readOnlySafeMode: true,
-      authMode: "WINDOWS_CAPI_A3",
-      sourceUrl: "https://esaj.tjsp.jus.br/",
-      scannedAt: nowIso,
-      payloadSha256: simpleDeterministicHex64(`SCAN|TJSP|${nowIso}`),
-      signatureVerified: true,
-      antiCienciaBlocksCount: 1,
-      processesCount: 1,
-      movementsCount: 1,
-      intimationsCount: 0,
-      status: "BLOCKED_ANTI_CIENCIA",
-    },
-    {
-      id: "scan-002",
-      agentId: "desktop-adv-01-win",
-      agentVersion: "1.0.0",
+      agentVersion: "1.1.0",
       system: "PJE",
-      court: "TRT2",
-      readOnlySafeMode: true,
-      authMode: "PJEOFFICE",
-      sourceUrl: "https://pje.trt2.jus.br/",
-      scannedAt: nowIso,
-      payloadSha256: simpleDeterministicHex64(`SCAN|TRT2|${nowIso}`),
-      signatureVerified: true,
-      antiCienciaBlocksCount: 0,
-      processesCount: 1,
-      movementsCount: 1,
-      intimationsCount: 0,
-      status: "SUCCESS",
-    },
-    {
-      id: "scan-003",
-      agentId: "desktop-adv-01-win",
-      agentVersion: "1.0.0",
-      system: "EPROC",
-      court: "TRF4",
-      readOnlySafeMode: true,
-      authMode: "WINDOWS_CAPI_A3",
-      sourceUrl: "https://eproc.jfrs.jus.br/",
-      scannedAt: nowIso,
-      payloadSha256: simpleDeterministicHex64(`SCAN|TRF4|${nowIso}`),
-      signatureVerified: true,
-      antiCienciaBlocksCount: 0,
-      processesCount: 1,
-      movementsCount: 1,
-      intimationsCount: 1,
-      status: "SUCCESS",
-    },
-    {
-      id: "scan-004",
-      agentId: "desktop-adv-01-win",
-      agentVersion: "1.0.0",
-      system: "SEEU",
       court: "TJMG",
       readOnlySafeMode: true,
       authMode: "PJEOFFICE",
-      sourceUrl: "https://seeu.pje.jus.br/seeu/",
+      sourceUrl: "https://pje.tjmg.jus.br/",
       scannedAt: nowIso,
-      payloadSha256: simpleDeterministicHex64(`SCAN|SEEU|${nowIso}`),
+      payloadSha256: simpleDeterministicHex64(`SCAN|TJMG|${nowIso}`),
       signatureVerified: true,
-      antiCienciaBlocksCount: 0,
-      processesCount: 1,
-      movementsCount: 1,
-      intimationsCount: 1,
-      status: "SUCCESS",
+      antiCienciaBlocksCount: 1,
+      processesCount: 4,
+      movementsCount: 4,
+      intimationsCount: 2,
+      status: "BLOCKED_ANTI_CIENCIA",
     },
   ];
 
@@ -778,13 +612,13 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     totalBrazilianCourts: BRAZILIAN_COURTS_CATALOG.length,
     profile,
     clients,
-    processes,
+    processes: defaultSeed.processes,
     activities,
     attendances,
-    documents,
-    deadlines,
-    intimations,
-    movements,
+    documents: defaultSeed.documents,
+    deadlines: defaultSeed.deadlines,
+    intimations: defaultSeed.intimations,
+    movements: defaultSeed.movements,
     events,
     finance,
     scanLogs,
@@ -804,7 +638,7 @@ function loadState(): DashboardSnapshot {
         return {
           ...seed,
           ...parsed,
-          profile: parsed.profile ?? seed.profile,
+          profile: { ...seed.profile, ...(parsed.profile ?? {}) },
           activities: parsed.activities ?? seed.activities,
           attendances: parsed.attendances ?? seed.attendances,
           documents: parsed.documents ?? seed.documents,
@@ -812,7 +646,7 @@ function loadState(): DashboardSnapshot {
       }
     }
   } catch {
-    // fallback para seed
+    // fallback
   }
   const seed = buildBrowserSeedSnapshot();
   saveState(seed);
@@ -825,7 +659,7 @@ function saveState(state: DashboardSnapshot): void {
     state.updatedAt = new Date().toISOString();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // ignore storage quota errors
+    // ignore storage quota
   }
 }
 
@@ -844,6 +678,65 @@ export const browserWorkspace = {
     return seed;
   },
 
+  /**
+   * Configura a conta OAB ativa (apenas Número da OAB + Estado).
+   * Garante dados e documentos vinculados àquela OAB específica para filtragem limpa.
+   */
+  configureOab(params: { oabNumber: string; oabUf: BrazilianUf }): DashboardSnapshot {
+    const state = loadState();
+    const cleanOab = normalizeOabNumber(params.oabNumber);
+    const ownerOab = formatOabKey(params.oabUf, cleanOab);
+
+    state.profile = {
+      ...state.profile,
+      oabNumber: cleanOab,
+      oabUf: params.oabUf,
+      oabConfigured: true,
+      onboardingCompleted: true,
+    };
+
+    if (ownerOab) {
+      const hasAnyProcessForOab = state.processes.some((p) => p.ownerOab === ownerOab);
+      const hasAnyDocForOab = state.documents.some((d) => d.ownerOab === ownerOab);
+
+      if (!hasAnyProcessForOab || !hasAnyDocForOab) {
+        const seeded = buildSeedRecordsForOab(params.oabUf, cleanOab);
+        if (!hasAnyProcessForOab) {
+          for (const proc of seeded.processes) {
+            if (!state.processes.some((p) => p.cnjNumber === proc.cnjNumber)) {
+              state.processes.unshift(proc);
+            }
+          }
+          for (const dl of seeded.deadlines) {
+            if (!state.deadlines.some((d) => d.id === dl.id)) {
+              state.deadlines.push(dl);
+            }
+          }
+          for (const intim of seeded.intimations) {
+            if (!state.intimations.some((i) => i.id === intim.id)) {
+              state.intimations.unshift(intim);
+            }
+          }
+          for (const mov of seeded.movements) {
+            if (!state.movements.some((m) => m.id === mov.id)) {
+              state.movements.unshift(mov);
+            }
+          }
+        }
+        if (!hasAnyDocForOab) {
+          for (const doc of seeded.documents) {
+            if (!state.documents.some((d) => d.id === doc.id)) {
+              state.documents.unshift(doc);
+            }
+          }
+        }
+      }
+    }
+
+    saveState(state);
+    return this.getDashboard();
+  },
+
   saveProfile(patch: Partial<WorkspaceProfile>): WorkspaceProfile {
     const state = loadState();
     state.profile = { ...state.profile, ...patch };
@@ -856,6 +749,7 @@ export const browserWorkspace = {
     const parsed = parseCnjNumber(input.cnjNumber);
     const detectedCourt = parsed?.court ?? null;
     const formatted = parsed?.formatted ?? input.cnjNumber;
+    const activeOab = formatOabKey(state.profile.oabUf, state.profile.oabNumber);
 
     if (state.processes.some((p) => p.cnjNumber === formatted)) {
       throw new Error(`Processo ${formatted} já está cadastrado.`);
@@ -870,7 +764,7 @@ export const browserWorkspace = {
       system: input.system ?? detectedCourt?.primarySystem ?? "PJE",
       court: input.court ?? detectedCourt?.acronym ?? "TRIBUNAL",
       courtName: detectedCourt?.name ?? input.court ?? "Tribunal Brasileiro",
-      uf: detectedCourt?.uf ?? "BR",
+      uf: detectedCourt?.uf ?? state.profile.oabUf ?? "BR",
       courtUnit: input.courtUnit,
       proceduralClass: input.proceduralClass,
       subject: input.subject,
@@ -882,19 +776,20 @@ export const browserWorkspace = {
       sourceUrl: detectedCourt
         ? `https://${detectedCourt.officialDomain}/`
         : "https://www.cnj.jus.br/",
-      responsibleLawyer: input.responsibleLawyer || state.profile.lawyerName || "Dr(a). Responsável",
+      responsibleLawyer: input.responsibleLawyer || activeOab || state.profile.lawyerName,
       caseValueBrl: input.caseValueBrl ?? 0,
       condemnationValueBrl: 0,
       distributedAt: todayIso,
       createdAt: todayIso,
       authorName: firstParty || input.partiesSummary,
-      authorLawyer: input.responsibleLawyer || state.profile.lawyerName,
+      authorLawyer: input.responsibleLawyer || activeOab || state.profile.lawyerName,
       defendantName: secondParty || "Parte Contrária",
       defendantLawyer: "A informar",
       mainClientRole: "AUTOR",
       favorite: false,
       processStatus: "ACTIVE",
       tags: [detectedCourt?.acronym ?? "Novo"],
+      ownerOab: activeOab || undefined,
       clientId: input.clientId ?? null,
       notes: input.notes ?? "",
       lastScannedAt: new Date().toISOString(),
@@ -986,20 +881,33 @@ export const browserWorkspace = {
   },
 
   createDocument(body: {
+    ownerOab?: string;
     cnjNumber?: string | null;
     title: string;
     category: ApiDocumentRecord["category"];
+    aboutDescription?: string;
     fileName: string;
+    mimeType?: string;
+    fileDataUrl?: string;
     sizeKb: number;
     notes: string;
   }): ApiDocumentRecord {
     const state = loadState();
+    const activeOab =
+      body.ownerOab ||
+      formatOabKey(state.profile.oabUf, state.profile.oabNumber) ||
+      "GERAL";
+
     const created: ApiDocumentRecord = {
       id: makeId("doc"),
+      ownerOab: activeOab,
       cnjNumber: body.cnjNumber ?? null,
       title: body.title,
       category: body.category,
+      aboutDescription: body.aboutDescription?.trim() || body.notes || body.title,
       fileName: body.fileName,
+      mimeType: body.mimeType,
+      fileDataUrl: body.fileDataUrl,
       sizeKb: body.sizeKb,
       notes: body.notes,
       uploadedAt: new Date().toISOString(),
@@ -1007,6 +915,12 @@ export const browserWorkspace = {
     state.documents.unshift(created);
     saveState(state);
     return created;
+  },
+
+  deleteDocument(id: string): void {
+    const state = loadState();
+    state.documents = state.documents.filter((d) => d.id !== id);
+    saveState(state);
   },
 
   createDeadline(input: CreateDeadlineTaskInput): ApiDeadlineRecord {
