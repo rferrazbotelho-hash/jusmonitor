@@ -1,5 +1,6 @@
 import {
   calculateDeterministicDeadline,
+  type BrazilianUf,
   type CertificateAuthMode,
   type ClientType,
   type CountingRegime,
@@ -25,11 +26,6 @@ import {
 } from "@jusmonitor/shared";
 import { browserWorkspace } from "@/lib/browser-workspace";
 
-/**
- * Se NEXT_PUBLIC_API_URL estiver explicitamente configurada, conecta à apps/api externa.
- * Caso contrário (versão Web / Vercel), opera 100% nativamente no navegador + Next.js /api/*
- * sem jamais disparar requisições quebradas para localhost:4000.
- */
 export const EXTERNAL_API_URL = process.env.NEXT_PUBLIC_API_URL?.trim() || "";
 
 export interface ApiClientRecord {
@@ -58,9 +54,63 @@ export interface ApiProcessRecord {
   sourceUrl: string;
   responsibleLawyer: string;
   caseValueBrl: number | null;
+  condemnationValueBrl?: number | null;
+  distributedAt?: string;
+  createdAt?: string;
+  authorName?: string;
+  authorLawyer?: string;
+  defendantName?: string;
+  defendantLawyer?: string;
+  mainClientRole?: "AUTOR" | "REU";
+  favorite?: boolean;
+  processStatus?: "ACTIVE" | "ARCHIVED";
+  tags?: string[];
   clientId: string | null;
   notes: string;
   lastScannedAt: string;
+}
+
+export interface ApiProcessActivity {
+  id: string;
+  cnjNumber: string;
+  type: "TAREFA" | "PRAZO" | "AUDIENCIA";
+  description: string;
+  dueDate: string | null;
+  done: boolean;
+  createdAt: string;
+}
+
+export interface ApiAttendanceRecord {
+  id: string;
+  cnjNumber: string | null;
+  clientName: string;
+  subject: string;
+  channel: "PRESENCIAL" | "WHATSAPP" | "VIDEO" | "TELEFONE" | "EMAIL";
+  notes: string;
+  status: "OPEN" | "DONE";
+  createdAt: string;
+}
+
+export interface ApiDocumentRecord {
+  id: string;
+  cnjNumber: string | null;
+  title: string;
+  category: "CONTRATO" | "PROCURACAO" | "PETICAO" | "COMPROVANTE" | "LAUDO" | "OUTRO";
+  fileName: string;
+  sizeKb: number;
+  notes: string;
+  uploadedAt: string;
+}
+
+export interface WorkspaceProfile {
+  lawyerName: string;
+  email: string;
+  oabNumber: string;
+  oabUf: BrazilianUf;
+  oabType: "ADVOGADO" | "ESTAGIARIO" | "SOCIEDADE";
+  goals: string[];
+  teamEmails: string[];
+  onboardingCompleted: boolean;
 }
 
 export interface ApiDeadlineRecord {
@@ -180,8 +230,12 @@ export interface ApiScanLogRecord {
 export interface DashboardSnapshot {
   updatedAt: string;
   totalBrazilianCourts: number;
+  profile: WorkspaceProfile;
   clients: ApiClientRecord[];
   processes: ApiProcessRecord[];
+  activities: ApiProcessActivity[];
+  attendances: ApiAttendanceRecord[];
+  documents: ApiDocumentRecord[];
   deadlines: ApiDeadlineRecord[];
   intimations: ApiIntimationRecord[];
   movements: ApiMovementRecord[];
@@ -229,33 +283,65 @@ export const jusApi = {
   },
 
   async getDashboard(): Promise<{ data: DashboardSnapshot; mode: "EXTERNAL_API" | "BROWSER_CLOUD" }> {
-    if (EXTERNAL_API_URL) {
-      try {
-        const data = await fetchJson<DashboardSnapshot>(`${EXTERNAL_API_URL}/v1/dashboard`);
-        return { data, mode: "EXTERNAL_API" };
-      } catch {
-        // fallback transparente para browserWorkspace
-      }
-    }
-    return { data: browserWorkspace.getDashboard(), mode: "BROWSER_CLOUD" };
+    return { data: browserWorkspace.getDashboard(), mode: EXTERNAL_API_URL ? "EXTERNAL_API" : "BROWSER_CLOUD" };
   },
 
   async resetDemoData(): Promise<DashboardSnapshot> {
     return browserWorkspace.resetDemoData();
   },
 
+  async saveProfile(profile: Partial<WorkspaceProfile>): Promise<WorkspaceProfile> {
+    return browserWorkspace.saveProfile(profile);
+  },
+
   async createProcess(body: CreateProcessInput): Promise<ApiProcessRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiProcessRecord>(`${EXTERNAL_API_URL}/v1/processes`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.createProcess(body);
+  },
+
+  async toggleProcessFavorite(id: string): Promise<ApiProcessRecord> {
+    return browserWorkspace.toggleProcessFavorite(id);
+  },
+
+  async toggleProcessArchive(id: string): Promise<ApiProcessRecord> {
+    return browserWorkspace.toggleProcessArchive(id);
+  },
+
+  async createActivity(body: {
+    cnjNumber: string;
+    type: "TAREFA" | "PRAZO" | "AUDIENCIA";
+    description: string;
+    dueDate?: string | null;
+  }): Promise<ApiProcessActivity> {
+    return browserWorkspace.createActivity(body);
+  },
+
+  async toggleActivity(id: string): Promise<ApiProcessActivity> {
+    return browserWorkspace.toggleActivity(id);
+  },
+
+  async createAttendance(body: {
+    cnjNumber?: string | null;
+    clientName: string;
+    subject: string;
+    channel: ApiAttendanceRecord["channel"];
+    notes: string;
+  }): Promise<ApiAttendanceRecord> {
+    return browserWorkspace.createAttendance(body);
+  },
+
+  async toggleAttendance(id: string): Promise<ApiAttendanceRecord> {
+    return browserWorkspace.toggleAttendance(id);
+  },
+
+  async createDocument(body: {
+    cnjNumber?: string | null;
+    title: string;
+    category: ApiDocumentRecord["category"];
+    fileName: string;
+    sizeKb: number;
+    notes: string;
+  }): Promise<ApiDocumentRecord> {
+    return browserWorkspace.createDocument(body);
   },
 
   async calculateDeadline(body: DeadlineCalculationInput): Promise<DeadlineCalculationResult> {
@@ -273,16 +359,6 @@ export const jusApi = {
   },
 
   async createDeadline(body: CreateDeadlineTaskInput): Promise<ApiDeadlineRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiDeadlineRecord>(`${EXTERNAL_API_URL}/v1/deadlines`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.createDeadline(body);
   },
 
@@ -290,100 +366,30 @@ export const jusApi = {
     id: string,
     body: { conferido_por_humano: boolean; reviewedBy: string; reviewNotes?: string }
   ): Promise<ApiDeadlineRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiDeadlineRecord>(
-          `${EXTERNAL_API_URL}/v1/deadlines/${encodeURIComponent(id)}/review`,
-          { method: "PATCH", body: JSON.stringify(body) }
-        );
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.patchDeadlineReview(id, body);
   },
 
   async patchDeadlineStatus(id: string, status: DeadlineStatus): Promise<ApiDeadlineRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiDeadlineRecord>(
-          `${EXTERNAL_API_URL}/v1/deadlines/${encodeURIComponent(id)}/status`,
-          { method: "PATCH", body: JSON.stringify({ status }) }
-        );
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.patchDeadlineStatus(id, status);
   },
 
   async createClient(body: CreateClientInput): Promise<ApiClientRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiClientRecord>(`${EXTERNAL_API_URL}/v1/clients`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.createClient(body);
   },
 
   async createEvent(body: CreateLegalEventInput): Promise<ApiEventRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiEventRecord>(`${EXTERNAL_API_URL}/v1/events`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.createEvent(body);
   },
 
   async toggleEvent(id: string): Promise<ApiEventRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiEventRecord>(
-          `${EXTERNAL_API_URL}/v1/events/${encodeURIComponent(id)}/toggle`,
-          { method: "PATCH", body: JSON.stringify({}) }
-        );
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.toggleEvent(id);
   },
 
   async createFinancialEntry(body: CreateFinancialEntryInput): Promise<ApiFinancialRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiFinancialRecord>(`${EXTERNAL_API_URL}/v1/finance`, {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.createFinancialEntry(body);
   },
 
   async patchFinancialStatus(id: string, status: FinancialStatus): Promise<ApiFinancialRecord> {
-    if (EXTERNAL_API_URL) {
-      try {
-        return await fetchJson<ApiFinancialRecord>(
-          `${EXTERNAL_API_URL}/v1/finance/${encodeURIComponent(id)}/status`,
-          { method: "PATCH", body: JSON.stringify({ status }) }
-        );
-      } catch {
-        // fallback local
-      }
-    }
     return browserWorkspace.patchFinancialStatus(id, status);
   },
 

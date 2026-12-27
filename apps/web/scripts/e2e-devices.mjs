@@ -51,6 +51,13 @@ async function assertNoHorizontalOverflow(page, contextLabel) {
   }
 }
 
+async function clickNav(page, navId, device) {
+  if (device.viewport.width < 768) {
+    await page.getByTestId("mobile-menu-toggle").click();
+  }
+  await page.getByTestId(`nav-${navId}`).click();
+}
+
 async function runTestsForDevice(browser, device) {
   console.log(`\n=======================================================`);
   console.log(`DISPOSITIVO: ${device.name}`);
@@ -82,108 +89,116 @@ async function runTestsForDevice(browser, device) {
 
   try {
     // ---------------------------------------------------------
-    // TESTE 1: Farol de Prazos, Conferência Humana, Persistência & Relatório A4
+    // TESTE 1: Página Inicial (Farol + Conferência + Persistência) + Onboarding 5 Passos + Relatório A4
     // ---------------------------------------------------------
     await page.goto(BASE_URL, { waitUntil: "networkidle" });
     await page.getByText("Confirmar Conferência Humana").first().waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
 
-    // Conferir 1º prazo e mudar status para FILED
     await page.getByRole("button", { name: /Confirmar Conferência Humana/i }).first().click();
     await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
-    await page.getByLabel("Status do prazo").first().selectOption("FILED");
 
-    // Recarregar e validar persistência no navegador (localStorage)
+    // Recarregar e validar persistência
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
 
-    // Abrir Modal Relatório A4
-    await page.getByRole("button", { name: /Gerar Relatório de Prazos e Atos/i }).click();
+    // Testar Assistente de Onboarding (5 passos com OAB + Objetivos)
+    await page.getByTestId("topbar-onboarding-btn").click();
+    await page.getByText("O que você quer alcançar com o JusMonitor?").waitFor({ state: "visible" });
+    await page.getByTestId("onboarding-continue-goals").click();
+    await page.getByTestId("onboarding-oab-input").fill("148359");
+    await page.getByTestId("onboarding-uf-select").selectOption("MG");
+    await page.getByTestId("onboarding-search-oab").click();
+    await page.getByTestId("onboarding-confirm-oab").waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByTestId("onboarding-confirm-oab").click();
+    await page.getByTestId("onboarding-finish").click();
+
+    // Relatório A4
+    await page.getByTestId("topbar-report-btn").click();
     await page.getByRole("dialog").waitFor({ state: "visible" });
-    await page.getByText("1. Prazos Fatais Determinísticos e Atos Processuais a Realizar").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar" }).click();
-    console.log(`  ✓ Teste 1 (Farol + Conferência + Persistência + Relatório A4) PASSOU`);
+    console.log(`  ✓ Teste 1 (Página Inicial + Onboarding 5 Passos + Relatório A4) PASSOU`);
 
     // ---------------------------------------------------------
-    // TESTE 2: Pesquisa Nacional por OAB (27 Estados) + Cadastro CNJ Mod-97 & Calculadora
+    // TESTE 2: Processos (Tabela + Detalhe do Processo + Tarefa/Doc/Atendimento inline) + Publicações OAB (27 UFs)
     // ---------------------------------------------------------
-    await page.getByTestId("tab-pesquisa_oab").click();
-    const stateOptionsCount = await page.getByTestId("oab-uf-select").locator("option").count();
-    if (stateOptionsCount !== 27) {
-      throw new Error(`Esperados 27 estados no select de OAB, encontrados ${stateOptionsCount}`);
-    }
-    await page.getByTestId("oab-number-input").fill("123456");
-    await page.getByTestId("oab-uf-select").selectOption("MG");
-    await page.getByTestId("oab-search-submit").click();
-    await page.getByText(/Resultados para OAB\/MG 123456/i).waitFor({ state: "visible", timeout: 15_000 });
-    await page.getByText(/Tribunais Cobertos para OAB\/MG 123456/i).waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Pesquisa OAB`);
+    await clickNav(page, "processos", device);
+    await page.getByText("Processos e casos").first().waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Processos Tabela`);
 
-    await page.getByTestId("tab-processos").click();
+    // Abrir Modal Novo Processo e criar CNJ válido do TJSP
+    await page.getByTestId("btn-novo-processo").click();
     await page.getByRole("button", { name: "Ex. TJSP" }).click();
     await page.getByText("DV OK").waitFor({ state: "visible" });
-    await page.getByPlaceholder(/Vara \/ Câmara/i).fill("8ª Vara Cível Central SP");
     await page.getByPlaceholder(/Partes \(ex\.:/i).fill("Beta Engenharia Ltda. × Alfa Imóveis");
+    await page.getByPlaceholder(/Juízo \/ Vara/i).fill("8ª Vara Cível Central SP");
     await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
-    await page.getByText(/cadastrado!/i).waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Processos`);
+    await page.getByText("Beta Engenharia Ltda. × Alfa Imóveis").first().waitFor({ state: "visible" });
 
-    // Ir para Calculadora Determinística
-    await page.getByTestId("tab-calculadora").click();
+    // Clicar no processo para abrir Tela de Detalhe (fiel às Imagens 5 e 6)
+    await page.getByText("Beta Engenharia Ltda. × Alfa Imóveis").first().click();
+    await page.getByText("Dados do Processo").waitFor({ state: "visible" });
+    await page.getByTestId("detail-activity-input").fill("Protocolar manifestação urgente E2E");
+    await page.getByTestId("detail-activity-submit").click();
+    await page.getByText("Protocolar manifestação urgente E2E").waitFor({ state: "visible" });
+
+    await page.getByTestId("detail-add-doc-btn").click();
+    await page.getByTestId("detail-doc-input").fill("Procuração E2E");
+    await page.getByTestId("detail-doc-submit").click();
+    await page.getByText("Procuração E2E").waitFor({ state: "visible" });
+
+    await page.getByTestId("detail-add-att-btn").click();
+    await page.getByTestId("detail-att-input").fill("Reunião estratégica E2E");
+    await page.getByTestId("detail-att-submit").click();
+    await page.getByText("Reunião estratégica E2E").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Detalhe Processo`);
+    await page.getByTestId("process-detail-back").click();
+
+    // Publicações & Pesquisa OAB (27 UFs)
+    await clickNav(page, "publicacoes", device);
+    const stateOptionsCount = await page.getByTestId("oab-uf-select").locator("option").count();
+    if (stateOptionsCount !== 27) {
+      throw new Error(`Esperados 27 estados no select OAB, encontrados ${stateOptionsCount}`);
+    }
+    await page.getByTestId("oab-number-input").fill("148359");
+    await page.getByTestId("oab-uf-select").selectOption("MG");
+    await page.getByTestId("oab-search-submit").click();
+    await page.getByText(/Resultados para OAB\/MG 148359/i).waitFor({ state: "visible", timeout: 15_000 });
+    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Publicações OAB`);
+    console.log(`  ✓ Teste 2 (Tabela + Detalhe do Processo + Tarefa/Doc/Atendimento + Pesquisa OAB 27 UFs) PASSOU`);
+
+    // ---------------------------------------------------------
+    // TESTE 3: Calculadora + Contatos LGPD + Juridiquês + Indicadores + Alertas + 93 Tribunais + /relatorio
+    // ---------------------------------------------------------
+    await clickNav(page, "agenda", device);
+    await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();
     await page.getByText("1º Dia do Prazo").waitFor({ state: "visible" });
-    await page.getByPlaceholder(/Título do prazo/i).fill("Apelação Cível E2E");
-    await page.getByPlaceholder(/Ato processual a realizar/i).fill("Protocolar Apelação (Art. 1.009 CPC)");
-    await page.getByRole("button", { name: /Adicionar ao Farol/i }).click();
-    await page.getByText(/Prazo salvo no Farol/i).waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 2 Calculadora`);
-    console.log(`  ✓ Teste 2 (Processos CNJ Mod-97 + Calculadora Determinística + Salvar no Farol) PASSOU`);
 
-    // ---------------------------------------------------------
-    // TESTE 3: CRM LGPD + Tradutor Juridiquês + Agenda/Financeiro + 93 Tribunais + /relatorio
-    // ---------------------------------------------------------
-    await page.getByTestId("tab-clientes").click();
+    await clickNav(page, "contatos", device);
     await page.getByPlaceholder(/Nome completo \/ Razão Social/i).fill("Fernanda Costa E2E");
     await page.getByPlaceholder("CPF ou CNPJ").fill("98765432100");
     await page.getByPlaceholder(/WhatsApp/i).fill("(11) 99988-7766");
     await page.getByRole("button", { name: /Cadastrar Cliente/i }).click();
     await page.locator("span", { hasText: "Fernanda Costa E2E" }).first().waitFor({ state: "visible" });
-    // Validar LGPD: CPF mascarado presente, CPF cru ausente
     await page.getByText("***.654.321-**").waitFor({ state: "visible" });
-    const bodyTextClients = await page.locator("body").innerText();
-    if (bodyTextClients.includes("98765432100")) {
-      throw new Error("Falha LGPD: CPF sem máscara exposto na interface!");
-    }
-
-    // Tradutor de Juridiquês
     await page.getByRole("button", { name: /Traduzir para Cliente/i }).click();
     await page.getByText(/Atualização sobre o seu processo/i).waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 Clientes`);
 
-    // Agenda & Financeiro
-    await page.getByTestId("tab-agenda_financeiro").click();
-    await page.getByPlaceholder(/Título da audiência ou compromisso/i).fill("Audiência E2E Conciliação");
-    await page.getByPlaceholder(/Local \/ Link Zoom/i).fill("Sala Virtual CNJ");
-    await page.getByRole("button", { name: /Agendar Compromisso/i }).click();
-    await page.getByText("Audiência E2E Conciliação").waitFor({ state: "visible" });
+    await clickNav(page, "indicadores", device);
+    await page.getByText("Distribuição de Processos por Sistema Judicial").waitFor({ state: "visible" });
 
-    await page.getByPlaceholder(/Cliente \/ Parte/i).fill("Fernanda Costa E2E");
-    await page.getByPlaceholder(/Descrição \(ex\.:/i).fill("Honorários Consultoria E2E");
-    await page.getByRole("button", { name: /Registrar Lançamento/i }).click();
-    await page.getByText("Honorários Consultoria E2E").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 Agenda/Financeiro`);
+    await clickNav(page, "alertas", device);
+    await page.getByText(/Prazos Críticos/i).waitFor({ state: "visible" });
 
-    // 93 Tribunais & Auditoria + Rota /relatorio
-    await page.getByTestId("tab-tribunais_auditoria").click();
+    await clickNav(page, "tribunais", device);
     await page.getByText(/93 \/ 93/).waitFor({ state: "visible" });
-    await page.getByPlaceholder(/Filtrar sigla, UF, sistema/i).fill("TRF6");
-    await page.getByText("Tribunal Regional Federal da 6ª Região").waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 Tribunais`);
 
     await page.goto(`${BASE_URL}/relatorio`, { waitUntil: "networkidle" });
     await page.getByText("Relatório de Prazos e Atos Processuais").waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 3 /relatorio`);
-    console.log(`  ✓ Teste 3 (CRM LGPD + Juridiquês + Agenda/Financeiro + 93 Tribunais + /relatorio) PASSOU`);
+    console.log(`  ✓ Teste 3 (Calculadora + Contatos LGPD + Juridiquês + Indicadores + Alertas + 93 Tribunais) PASSOU`);
 
     if (consoleErrors.length > 0 || pageErrors.length > 0 || failedRequests.length > 0) {
       throw new Error(

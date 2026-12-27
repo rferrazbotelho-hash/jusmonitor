@@ -17,21 +17,24 @@ import {
   type UrgencyLevel,
 } from "@jusmonitor/shared";
 import type {
+  ApiAttendanceRecord,
   ApiClientRecord,
   ApiDeadlineRecord,
+  ApiDocumentRecord,
   ApiEventRecord,
   ApiFinancialRecord,
   ApiIntimationRecord,
   ApiMovementRecord,
+  ApiProcessActivity,
   ApiProcessRecord,
   ApiScanLogRecord,
   DashboardSnapshot,
+  WorkspaceProfile,
 } from "@/lib/api-client";
 
-const STORAGE_KEY = "jusmonitor_browser_workspace_v2";
+const STORAGE_KEY = "jusmonitor_browser_workspace_v3";
 
 function simpleDeterministicHex64(input: string): string {
-  // Hash determinístico leve para exibição síncrona no navegador (formato 64 hex)
   let h1 = 0xdeadbeef ^ input.length;
   let h2 = 0x41c6ce57 ^ input.length;
   let h3 = 0x9e3779b9 ^ input.length;
@@ -74,6 +77,7 @@ function computeTrafficLight(dueDateIso: string, status: DeadlineStatus): Traffi
 
 export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   const nowIso = new Date().toISOString();
+  const todayIso = nowIso.slice(0, 10);
 
   const cnjSeeu = buildValidCnjNumber({ sequenceNumber: "0000104", year: 2026, segmentCode: "8", tribunalCode: "13", originUnitCode: "0024" });
   const cnjTjsp = buildValidCnjNumber({ sequenceNumber: "1004821", year: 2026, segmentCode: "8", tribunalCode: "26", originUnitCode: "0100" });
@@ -81,6 +85,17 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   const cnjTrf4 = buildValidCnjNumber({ sequenceNumber: "5000472", year: 2026, segmentCode: "4", tribunalCode: "04", originUnitCode: "7100" });
   const cnjTrt2 = buildValidCnjNumber({ sequenceNumber: "1000892", year: 2026, segmentCode: "5", tribunalCode: "02", originUnitCode: "0014" });
   const cnjTjpr = buildValidCnjNumber({ sequenceNumber: "0004510", year: 2026, segmentCode: "8", tribunalCode: "16", originUnitCode: "0001" });
+
+  const profile: WorkspaceProfile = {
+    lawyerName: "Dr(a). Responsável",
+    email: "advocacia@escritorio.com.br",
+    oabNumber: "148359",
+    oabUf: "MG",
+    oabType: "ADVOGADO",
+    goals: ["Organizar processos e prazos", "Acompanhar publicações"],
+    teamEmails: [],
+    onboardingCompleted: true,
+  };
 
   const clients: ApiClientRecord[] = [
     {
@@ -140,7 +155,18 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       countingRegime: "CPP_CALENDAR_DAYS",
       sourceUrl: "https://seeu.pje.jus.br/seeu/",
       responsibleLawyer: "Dr. Rafael Nogueira",
-      caseValueBrl: null,
+      caseValueBrl: 0,
+      condemnationValueBrl: 0,
+      distributedAt: "2025-08-14",
+      createdAt: todayIso,
+      authorName: "Ministério Público do Estado de Minas Gerais",
+      authorLawyer: "Promotoria de Execuções Penais",
+      defendantName: "Carlos Eduardo Mendes",
+      defendantLawyer: "Dr. Rafael Nogueira",
+      mainClientRole: "REU",
+      favorite: true,
+      processStatus: "ACTIVE",
+      tags: ["Urgente", "Execução Penal"],
       clientId: "cli-003",
       notes: "Contagem em dias corridos sem suspensão de recesso (réu preso).",
       lastScannedAt: nowIso,
@@ -160,6 +186,17 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       sourceUrl: "https://esaj.tjsp.jus.br/",
       responsibleLawyer: "Dra. Camila Duarte",
       caseValueBrl: 245000,
+      condemnationValueBrl: 84500,
+      distributedAt: "2025-09-06",
+      createdAt: todayIso,
+      authorName: "Construtora Horizonte Ltda.",
+      authorLawyer: "Dra. Camila Duarte",
+      defendantName: "Condomínio Parque Sul",
+      defendantLawyer: "Dr. Antônio Henrique Pereira",
+      mainClientRole: "AUTOR",
+      favorite: true,
+      processStatus: "ACTIVE",
+      tags: ["Cível", "Sentença"],
       clientId: "cli-001",
       notes: "Processo digital e-SAJ com sentença recente.",
       lastScannedAt: nowIso,
@@ -179,6 +216,17 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       sourceUrl: "https://pe.tjmg.jus.br/",
       responsibleLawyer: "Dra. Camila Duarte",
       caseValueBrl: 180000,
+      condemnationValueBrl: 0,
+      distributedAt: "2026-01-22",
+      createdAt: todayIso,
+      authorName: "Construtora Horizonte Ltda.",
+      authorLawyer: "Dra. Camila Duarte",
+      defendantName: "Banco Atlas S.A.",
+      defendantLawyer: "Departamento Jurídico Banco Atlas",
+      mainClientRole: "AUTOR",
+      favorite: false,
+      processStatus: "ACTIVE",
+      tags: ["2ª Instância", "Liminar"],
       clientId: "cli-001",
       notes: "Aguardando juntada de comprovante atualizado no JPE.",
       lastScannedAt: nowIso,
@@ -198,6 +246,17 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       sourceUrl: "https://eproc.jfrs.jus.br/",
       responsibleLawyer: "Dr. Henrique Alves",
       caseValueBrl: 620000,
+      condemnationValueBrl: 0,
+      distributedAt: "2024-11-12",
+      createdAt: todayIso,
+      authorName: "Indústria Têxtil Vale Verde Ltda.",
+      authorLawyer: "Dr. Henrique Alves",
+      defendantName: "União — Fazenda Nacional",
+      defendantLawyer: "PGFN — Procuradoria-Geral da Fazenda Nacional",
+      mainClientRole: "AUTOR",
+      favorite: false,
+      processStatus: "ACTIVE",
+      tags: ["Tributário", "Federal"],
       clientId: "cli-002",
       notes: "Contrarrazões de apelação em produção.",
       lastScannedAt: nowIso,
@@ -216,7 +275,18 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       countingRegime: "CLT_BUSINESS_DAYS",
       sourceUrl: "https://pje.trt2.jus.br/",
       responsibleLawyer: "Dra. Camila Duarte",
-      caseValueBrl: 98500,
+      caseValueBrl: 176514.67,
+      condemnationValueBrl: 0,
+      distributedAt: "2025-09-06",
+      createdAt: todayIso,
+      authorName: "Marina Silva Oliveira",
+      authorLawyer: "Dra. Camila Duarte",
+      defendantName: "TechNova Sistemas Ltda.",
+      defendantLawyer: "Dr. Marcos Vinícius Rocha",
+      mainClientRole: "AUTOR",
+      favorite: true,
+      processStatus: "ACTIVE",
+      tags: ["Trabalhista", "Recurso"],
       clientId: "cli-004",
       notes: "Prazo de 8 dias úteis (Art. 775 CLT) para Recurso Ordinário.",
       lastScannedAt: nowIso,
@@ -236,6 +306,17 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
       sourceUrl: "https://projudi.tjpr.jus.br/",
       responsibleLawyer: "Dr. Henrique Alves",
       caseValueBrl: 112000,
+      condemnationValueBrl: 0,
+      distributedAt: "2025-05-19",
+      createdAt: todayIso,
+      authorName: "Indústria Têxtil Vale Verde Ltda.",
+      authorLawyer: "Dr. Henrique Alves",
+      defendantName: "Distribuidora Araucária Ltda.",
+      defendantLawyer: "Dra. Beatriz Lemos",
+      mainClientRole: "AUTOR",
+      favorite: false,
+      processStatus: "ACTIVE",
+      tags: ["Perícia", "Cível"],
       clientId: "cli-002",
       notes: "Vista sobre laudo pericial contábil no PROJUDI.",
       lastScannedAt: nowIso,
@@ -387,6 +468,92 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     ),
   ];
 
+  const activities: ApiProcessActivity[] = [
+    {
+      id: "act-001",
+      cnjNumber: cnjTjsp,
+      type: "TAREFA",
+      description: "Revisar memória de cálculo dos honorários sucumbenciais antes dos Embargos",
+      dueDate: offsetIsoFromToday(2),
+      done: false,
+      createdAt: nowIso,
+    },
+    {
+      id: "act-002",
+      cnjNumber: cnjTrt2,
+      type: "PRAZO",
+      description: "Conferir guia de depósito recursal e custas para Recurso Ordinário",
+      dueDate: offsetIsoFromToday(4),
+      done: false,
+      createdAt: nowIso,
+    },
+    {
+      id: "act-003",
+      cnjNumber: cnjSeeu,
+      type: "TAREFA",
+      description: "Solicitar certidão carcerária atualizada para instruir Agravo em Execução",
+      dueDate: offsetIsoFromToday(1),
+      done: false,
+      createdAt: nowIso,
+    },
+  ];
+
+  const attendances: ApiAttendanceRecord[] = [
+    {
+      id: "att-001",
+      cnjNumber: cnjTjsp,
+      clientName: "Construtora Horizonte Ltda.",
+      subject: "Alinhamento sobre sentença parcial e estratégia de Embargos",
+      channel: "VIDEO",
+      notes: "Diretoria autorizou oposição de Embargos de Declaração para majoração de honorários.",
+      status: "DONE",
+      createdAt: nowIso,
+    },
+    {
+      id: "att-002",
+      cnjNumber: cnjSeeu,
+      clientName: "Carlos Eduardo Mendes",
+      subject: "Atualização à família sobre decisão no SEEU",
+      channel: "WHATSAPP",
+      notes: "Explicado o prazo de 5 dias corridos para Agravo em Execução e próximos passos.",
+      status: "OPEN",
+      createdAt: nowIso,
+    },
+  ];
+
+  const documents: ApiDocumentRecord[] = [
+    {
+      id: "doc-001",
+      cnjNumber: cnjTjsp,
+      title: "Contrato de Honorários Advocatícios — Construtora Horizonte",
+      category: "CONTRATO",
+      fileName: "contrato-honorarios-horizonte-2025.pdf",
+      sizeKb: 412,
+      notes: "Assinado digitalmente via ICP-Brasil.",
+      uploadedAt: nowIso,
+    },
+    {
+      id: "doc-002",
+      cnjNumber: cnjTrt2,
+      title: "Procuração Ad Judicia — Marina Silva Oliveira",
+      category: "PROCURACAO",
+      fileName: "procuracao-marina-oliveira.pdf",
+      sizeKb: 185,
+      notes: "Com poderes especiais para transigir e receber.",
+      uploadedAt: nowIso,
+    },
+    {
+      id: "doc-003",
+      cnjNumber: cnjTjpr,
+      title: "Laudo Pericial Contábil — Juízo 3ª Vara Cível Curitiba",
+      category: "LAUDO",
+      fileName: "laudo-pericial-contabil-projudi.pdf",
+      sizeKb: 1640,
+      notes: "Encaminhado ao assistente técnico para parecer divergente.",
+      uploadedAt: nowIso,
+    },
+  ];
+
   const intimations: ApiIntimationRecord[] = [
     {
       id: "int-jpe-101",
@@ -535,7 +702,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     {
       id: "scan-001",
       agentId: "desktop-adv-01-win",
-      agentVersion: "0.2.0",
+      agentVersion: "1.0.0",
       system: "ESAJ",
       court: "TJSP",
       readOnlySafeMode: true,
@@ -553,7 +720,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     {
       id: "scan-002",
       agentId: "desktop-adv-01-win",
-      agentVersion: "0.2.0",
+      agentVersion: "1.0.0",
       system: "PJE",
       court: "TRT2",
       readOnlySafeMode: true,
@@ -571,7 +738,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     {
       id: "scan-003",
       agentId: "desktop-adv-01-win",
-      agentVersion: "0.2.0",
+      agentVersion: "1.0.0",
       system: "EPROC",
       court: "TRF4",
       readOnlySafeMode: true,
@@ -589,7 +756,7 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     {
       id: "scan-004",
       agentId: "desktop-adv-01-win",
-      agentVersion: "0.2.0",
+      agentVersion: "1.0.0",
       system: "SEEU",
       court: "TJMG",
       readOnlySafeMode: true,
@@ -609,8 +776,12 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   return {
     updatedAt: nowIso,
     totalBrazilianCourts: BRAZILIAN_COURTS_CATALOG.length,
+    profile,
     clients,
     processes,
+    activities,
+    attendances,
+    documents,
     deadlines,
     intimations,
     movements,
@@ -627,9 +798,17 @@ function loadState(): DashboardSnapshot {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as DashboardSnapshot;
+      const parsed = JSON.parse(raw) as Partial<DashboardSnapshot>;
       if (parsed && Array.isArray(parsed.deadlines) && Array.isArray(parsed.processes)) {
-        return parsed;
+        const seed = buildBrowserSeedSnapshot();
+        return {
+          ...seed,
+          ...parsed,
+          profile: parsed.profile ?? seed.profile,
+          activities: parsed.activities ?? seed.activities,
+          attendances: parsed.attendances ?? seed.attendances,
+          documents: parsed.documents ?? seed.documents,
+        };
       }
     }
   } catch {
@@ -646,7 +825,7 @@ function saveState(state: DashboardSnapshot): void {
     state.updatedAt = new Date().toISOString();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // storage indisponível (aba privada com quota 0)
+    // ignore storage quota errors
   }
 }
 
@@ -665,6 +844,13 @@ export const browserWorkspace = {
     return seed;
   },
 
+  saveProfile(patch: Partial<WorkspaceProfile>): WorkspaceProfile {
+    const state = loadState();
+    state.profile = { ...state.profile, ...patch };
+    saveState(state);
+    return state.profile;
+  },
+
   createProcess(input: CreateProcessInput): ApiProcessRecord {
     const state = loadState();
     const parsed = parseCnjNumber(input.cnjNumber);
@@ -674,6 +860,9 @@ export const browserWorkspace = {
     if (state.processes.some((p) => p.cnjNumber === formatted)) {
       throw new Error(`Processo ${formatted} já está cadastrado.`);
     }
+
+    const [firstParty, secondParty] = input.partiesSummary.split(/[×x]/i).map((s) => s.trim());
+    const todayIso = new Date().toISOString().slice(0, 10);
 
     const created: ApiProcessRecord = {
       id: makeId("proc"),
@@ -693,14 +882,129 @@ export const browserWorkspace = {
       sourceUrl: detectedCourt
         ? `https://${detectedCourt.officialDomain}/`
         : "https://www.cnj.jus.br/",
-      responsibleLawyer: input.responsibleLawyer || "Dr(a). Responsável",
-      caseValueBrl: input.caseValueBrl ?? null,
+      responsibleLawyer: input.responsibleLawyer || state.profile.lawyerName || "Dr(a). Responsável",
+      caseValueBrl: input.caseValueBrl ?? 0,
+      condemnationValueBrl: 0,
+      distributedAt: todayIso,
+      createdAt: todayIso,
+      authorName: firstParty || input.partiesSummary,
+      authorLawyer: input.responsibleLawyer || state.profile.lawyerName,
+      defendantName: secondParty || "Parte Contrária",
+      defendantLawyer: "A informar",
+      mainClientRole: "AUTOR",
+      favorite: false,
+      processStatus: "ACTIVE",
+      tags: [detectedCourt?.acronym ?? "Novo"],
       clientId: input.clientId ?? null,
       notes: input.notes ?? "",
       lastScannedAt: new Date().toISOString(),
     };
 
     state.processes.unshift(created);
+    saveState(state);
+    return created;
+  },
+
+  toggleProcessFavorite(id: string): ApiProcessRecord {
+    const state = loadState();
+    const proc = state.processes.find((p) => p.id === id);
+    if (!proc) throw new Error("Processo não encontrado.");
+    proc.favorite = !proc.favorite;
+    saveState(state);
+    return proc;
+  },
+
+  toggleProcessArchive(id: string): ApiProcessRecord {
+    const state = loadState();
+    const proc = state.processes.find((p) => p.id === id);
+    if (!proc) throw new Error("Processo não encontrado.");
+    proc.processStatus = proc.processStatus === "ARCHIVED" ? "ACTIVE" : "ARCHIVED";
+    saveState(state);
+    return proc;
+  },
+
+  createActivity(body: {
+    cnjNumber: string;
+    type: "TAREFA" | "PRAZO" | "AUDIENCIA";
+    description: string;
+    dueDate?: string | null;
+  }): ApiProcessActivity {
+    const state = loadState();
+    const created: ApiProcessActivity = {
+      id: makeId("act"),
+      cnjNumber: body.cnjNumber,
+      type: body.type,
+      description: body.description,
+      dueDate: body.dueDate ?? null,
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    state.activities.unshift(created);
+    saveState(state);
+    return created;
+  },
+
+  toggleActivity(id: string): ApiProcessActivity {
+    const state = loadState();
+    const act = state.activities.find((a) => a.id === id);
+    if (!act) throw new Error("Atividade não encontrada.");
+    act.done = !act.done;
+    saveState(state);
+    return act;
+  },
+
+  createAttendance(body: {
+    cnjNumber?: string | null;
+    clientName: string;
+    subject: string;
+    channel: ApiAttendanceRecord["channel"];
+    notes: string;
+  }): ApiAttendanceRecord {
+    const state = loadState();
+    const created: ApiAttendanceRecord = {
+      id: makeId("att"),
+      cnjNumber: body.cnjNumber ?? null,
+      clientName: body.clientName,
+      subject: body.subject,
+      channel: body.channel,
+      notes: body.notes,
+      status: "OPEN",
+      createdAt: new Date().toISOString(),
+    };
+    state.attendances.unshift(created);
+    saveState(state);
+    return created;
+  },
+
+  toggleAttendance(id: string): ApiAttendanceRecord {
+    const state = loadState();
+    const att = state.attendances.find((a) => a.id === id);
+    if (!att) throw new Error("Atendimento não encontrado.");
+    att.status = att.status === "DONE" ? "OPEN" : "DONE";
+    saveState(state);
+    return att;
+  },
+
+  createDocument(body: {
+    cnjNumber?: string | null;
+    title: string;
+    category: ApiDocumentRecord["category"];
+    fileName: string;
+    sizeKb: number;
+    notes: string;
+  }): ApiDocumentRecord {
+    const state = loadState();
+    const created: ApiDocumentRecord = {
+      id: makeId("doc"),
+      cnjNumber: body.cnjNumber ?? null,
+      title: body.title,
+      category: body.category,
+      fileName: body.fileName,
+      sizeKb: body.sizeKb,
+      notes: body.notes,
+      uploadedAt: new Date().toISOString(),
+    };
+    state.documents.unshift(created);
     saveState(state);
     return created;
   },
@@ -738,7 +1042,7 @@ export const browserWorkspace = {
       trafficLight: computeTrafficLight(calc.dueDate, "OPEN"),
       urgency: input.urgency,
       status: "OPEN",
-      conferido_por_humano: false, // REGRA INEGOCIÁVEL
+      conferido_por_humano: false,
       reviewedBy: null,
       reviewedAt: null,
       reviewNotes: null,
