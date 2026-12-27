@@ -1,7 +1,5 @@
 import {
   calculateDeterministicDeadline,
-  searchProcessesByOab,
-  verifyOabRegistration,
   type BrazilianUf,
   type CertificateAuthMode,
   type ClientType,
@@ -383,20 +381,10 @@ export const jusApi = {
     const targetUrl = EXTERNAL_API_URL
       ? `${EXTERNAL_API_URL}/v1/oab/verify`
       : "/api/oab/verify";
-    try {
-      const serverResult = await fetchJson<OabVerificationResult>(targetUrl, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      if (serverResult.status !== "UNAVAILABLE" || typeof window === "undefined") {
-        return serverResult;
-      }
-      // Fallback direto do navegador (CNJ DJEN permite CORS * para IPs do Brasil quando o servidor cloud está fora do BR)
-      const directResult = await verifyOabRegistration(body);
-      return directResult.status !== "UNAVAILABLE" ? directResult : serverResult;
-    } catch {
-      return verifyOabRegistration(body);
-    }
+    return fetchJson<OabVerificationResult>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   async calculateDeadline(body: DeadlineCalculationInput): Promise<DeadlineCalculationResult> {
@@ -473,18 +461,9 @@ export const jusApi = {
     const targetUrl = EXTERNAL_API_URL
       ? `${EXTERNAL_API_URL}/v1/oab/search`
       : "/api/oab/search";
-    try {
-      const serverResult = await fetchJson<OabSearchResponse>(targetUrl, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      if (serverResult.djenStatus !== "UNAVAILABLE" || typeof window === "undefined") {
-        return serverResult;
-      }
-      const directResult = await searchProcessesByOab(body);
-      return directResult.djenStatus !== "UNAVAILABLE" ? directResult : serverResult;
-    } catch {
-      return searchProcessesByOab(body);
-    }
+    return fetchJson<OabSearchResponse>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 };
