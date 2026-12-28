@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildJusbrasilJurisprudenceUrl,
   buildJusbrasilProcessUrl,
+  type ProcessEnrichmentResult,
 } from "@jusmonitor/shared";
 import {
   jusApi,
@@ -29,9 +30,11 @@ import {
   FileText,
   History,
   KeyRound,
+  Loader2,
   MessageSquare,
   Paperclip,
   Plus,
+  RefreshCw,
   Rss,
   Star,
   Tag,
@@ -55,6 +58,10 @@ interface ProcessDetailViewProps {
   onFinanceCreated: (fin: ApiFinancialRecord) => void;
   onTranslateExcerpt: (excerpt: string) => void;
   onOpenTokenA3: (process: ApiProcessRecord) => void;
+  onProcessEnriched?: (result: {
+    process: ApiProcessRecord | null;
+    movements: ApiMovementRecord[];
+  }) => void;
 }
 
 export function ProcessDetailView({
@@ -74,8 +81,39 @@ export function ProcessDetailView({
   onFinanceCreated,
   onTranslateExcerpt,
   onOpenTokenA3,
+  onProcessEnriched,
 }: ProcessDetailViewProps) {
   const [subTab, setSubTab] = useState<"resumo" | "atividades" | "historico">("resumo");
+  const [enriching, setEnriching] = useState(false);
+  const [enrichmentMeta, setEnrichmentMeta] = useState<ProcessEnrichmentResult | null>(null);
+  const [enrichError, setEnrichError] = useState<string | null>(null);
+  const autoEnrichedCnjRef = useRef<string | null>(null);
+
+  const handleSyncPortals = async () => {
+    setEnriching(true);
+    setEnrichError(null);
+    try {
+      const res = await jusApi.enrichProcess(process.cnjNumber);
+      setEnrichmentMeta(res.enrichment);
+      onProcessEnriched?.({ process: res.process, movements: res.movements });
+    } catch (err) {
+      setEnrichError(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível atualizar dados dos portais neste momento."
+      );
+    } finally {
+      setEnriching(false);
+    }
+  };
+
+  // Sincronização automática em tempo real ao abrir o processo (DataJud CNJ + DJEN + Jusbrasil)
+  useEffect(() => {
+    if (autoEnrichedCnjRef.current === process.cnjNumber) return;
+    autoEnrichedCnjRef.current = process.cnjNumber;
+    void handleSyncPortals();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [process.cnjNumber]);
 
   // Card 1: Próximas atividades (inline form igual à Imagem 5!)
   const [actType, setActType] = useState<"TAREFA" | "PRAZO" | "AUDIENCIA">("TAREFA");
@@ -346,15 +384,66 @@ export function ProcessDetailView({
             <>
               {/* Card: Dados do Processo */}
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-                <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <Briefcase className="h-4 w-4 text-[#0088e8]" />
-                  Dados do Processo
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Briefcase className="h-4 w-4 text-[#0088e8]" />
+                    Dados do Processo
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="detail-sync-portals-btn"
+                    disabled={enriching}
+                    onClick={() => void handleSyncPortals()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-[#0077cc] hover:bg-sky-100 disabled:opacity-60 cursor-pointer"
+                  >
+                    {enriching ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    {enriching ? "Sincronizando Portais..." : "Atualizar Dados & Históricos"}
+                  </button>
                 </div>
+
+                {enrichmentMeta && (
+                  <div
+                    data-testid="detail-enrichment-status"
+                    className="mb-4 space-y-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-950"
+                  >
+                    <div className="font-semibold">{enrichmentMeta.notice}</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {enrichmentMeta.portalStatuses.map((ps) => (
+                        <Badge
+                          key={ps.portal}
+                          variant={ps.status === "LIVE_OK" ? "success" : "secondary"}
+                        >
+                          {ps.label}:{" "}
+                          {ps.status === "LIVE_OK"
+                            ? `${ps.recordsCount} reg.`
+                            : ps.status === "NEEDS_TOKEN"
+                              ? "Link ativo"
+                              : "Sem público"}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {enrichError && (
+                  <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                    {enrichError}
+                  </div>
+                )}
 
                 <dl className="grid grid-cols-1 gap-y-2.5 text-xs sm:grid-cols-3">
                   <dt className="text-slate-500">Ação</dt>
                   <dd className="sm:col-span-2 font-medium text-slate-900">
                     {process.proceduralClass}
+                  </dd>
+
+                  <dt className="text-slate-500">Assunto</dt>
+                  <dd className="sm:col-span-2 text-slate-800">
+                    {process.subject || "—"}
                   </dd>
 
                   <dt className="text-slate-500">Número</dt>
@@ -367,12 +456,12 @@ export function ProcessDetailView({
 
                   <dt className="text-slate-500">Valor da causa</dt>
                   <dd className="sm:col-span-2 text-slate-800">
-                    {formatBrl(process.caseValueBrl)}
+                    {process.caseValueBrl ? formatBrl(process.caseValueBrl) : "Não informado nos portais públicos"}
                   </dd>
 
                   <dt className="text-slate-500">Val. condenação</dt>
                   <dd className="sm:col-span-2 text-slate-800">
-                    {formatBrl(process.condemnationValueBrl)}
+                    {process.condemnationValueBrl ? formatBrl(process.condemnationValueBrl) : "—"}
                   </dd>
 
                   <dt className="text-slate-500">Distribuído em</dt>
@@ -380,9 +469,9 @@ export function ProcessDetailView({
                     {process.distributedAt ? formatDateBr(process.distributedAt) : "—"}
                   </dd>
 
-                  <dt className="text-slate-500">Criado em</dt>
+                  <dt className="text-slate-500">Última atualização</dt>
                   <dd className="sm:col-span-2 text-slate-800">
-                    {process.createdAt ? formatDateBr(process.createdAt) : formatDateBr(process.lastScannedAt)}
+                    {formatDateBr(process.lastScannedAt)}
                   </dd>
                 </dl>
 
@@ -433,16 +522,24 @@ export function ProcessDetailView({
                 )}
               </div>
 
-              {/* Card: Últimos históricos (Fiel à Imagem 6!) */}
+              {/* Card: Últimos históricos (Atualizados em tempo real dos portais oficiais!) */}
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
-                <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <History className="h-4 w-4 text-[#0088e8]" />
-                  Últimos históricos
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <History className="h-4 w-4 text-[#0088e8]" />
+                    Últimos históricos ({procMovements.length})
+                  </div>
+                  {enriching && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0077cc]">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Coletando DataJud / DJEN...
+                    </span>
+                  )}
                 </div>
 
                 <div className="space-y-4">
                   {procMovements.length > 0 ? (
-                    procMovements.map((mov) => (
+                    procMovements.slice(0, 15).map((mov) => (
                       <div key={mov.id} className="flex items-start gap-3 text-xs">
                         <span className="w-20 shrink-0 font-medium text-slate-500">
                           {formatDateBr(mov.occurredAt)}

@@ -8,12 +8,14 @@ import {
   createProcessInputSchema,
   deadlineCalculationInputSchema,
   deadlineStatusPatchSchema,
+  enrichProcessFromPortals,
   financialStatusSchema,
   humanReviewPatchSchema,
   jusbrasilSearchInputSchema,
   oabSearchInputSchema,
   oabVerifyInputSchema,
   parseCnjNumber,
+  processEnrichInputSchema,
   queryJusbrasilIntegration,
   runAutomaticProcessSearch,
   searchBrazilianCourts,
@@ -221,6 +223,22 @@ export async function workspaceRoutes(
       });
     }
     return verifyOabRegistration(parsed.data);
+  });
+
+  // Enriquecimento real de processo (DataJud CNJ + DJEN + Jusbrasil/Digesto)
+  app.post("/v1/processes/enrich", async (request, reply) => {
+    const parsed = processEnrichInputSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "INVALID_ENRICH_INPUT",
+        issues: parsed.error.issues,
+      });
+    }
+    return enrichProcessFromPortals(parsed.data, {
+      datajudApiKey: process.env.DATAJUD_API_KEY,
+      serverJusbrasilToken:
+        process.env.JUSBRASIL_API_KEY || process.env.DIGESTO_API_TOKEN || "",
+    });
   });
 
   // Busca automática multi-sistemas (Seleção tribunal, CNJ ou Lote OAB)

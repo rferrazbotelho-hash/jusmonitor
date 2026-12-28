@@ -95,6 +95,12 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("login-identifier").waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Login`);
 
+    // Valida remoção do aviso "Acesso Master disponível" na tela de login
+    const loginText = await page.locator("body").innerText();
+    if (/Acesso Master dispon/i.test(loginText)) {
+      throw new Error('Aviso "Acesso Master disponível" ainda está visível na tela de login!');
+    }
+
     // Valida rejeição de senha incorreta
     await page.getByTestId("login-identifier").fill("master");
     await page.getByTestId("login-password").fill("errada");
@@ -130,16 +136,18 @@ async function runTestsForDevice(browser, device) {
     await assertNoHorizontalOverflow(page, `${device.name} - Etapa 3 Próximas Etapas`);
     await page.getByTestId("setup-oab-finish").click();
 
-    // Dashboard carregado filtrado para OAB/MG 148359
+    // Dashboard carregado filtrado para OAB/MG 148359 (100% dados reais — sem botão Restaurar dados demo!)
     await page.getByTestId("topbar-oab-btn").getByText(/OAB\/MG 148359/).waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /Confirmar Conferência Humana/i }).first().click();
-    await page.getByRole("button", { name: /Conferido \(desfazer\)/i }).first().waitFor({ state: "visible" });
+    const homeText = await page.locator("body").innerText();
+    if (/Restaurar dados demo/i.test(homeText)) {
+      throw new Error('Botão "Restaurar dados demo" ainda está visível na interface!');
+    }
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
 
     await page.getByTestId("topbar-report-btn").click();
     await page.getByRole("dialog").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar" }).click();
-    console.log(`  ✓ Teste 1 (Login + Integração OAB [${displayedName}] + Confirmação 3 etapas + Farol) PASSOU`);
+    console.log(`  ✓ Teste 1 (Login limpo + Integração OAB [${displayedName}] + Sem dados demo + Relatório A4) PASSOU`);
 
     // ---------------------------------------------------------
     // TESTE 2: Documentos (Contratos + Modelos p/ Clientes + Upload c/ "Do que se trata" + Isolamento por OAB)
@@ -206,6 +214,13 @@ async function runTestsForDevice(browser, device) {
     await page.getByRole("button", { name: "Fechar busca automática" }).click();
 
     // 3B. Acesso ao processo via site com Token A3 + Arquivar PDF baixado do tribunal
+    await page.getByTestId("btn-novo-processo").click();
+    await page.getByRole("button", { name: "Ex. TJSP" }).click();
+    await page.getByText("DV OK").waitFor({ state: "visible" });
+    await page.getByPlaceholder(/Partes \(ex\.:/i).fill("Empresa Teste SP × Banco Teste");
+    await page.getByPlaceholder(/Juízo \/ Vara/i).fill("10ª Vara Cível SP");
+    await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
+
     await page.getByTestId("row-token-a3-btn").first().click();
     await page.getByTestId("token-a3-open-portal-btn").waitFor({ state: "visible" });
     await page.getByTestId("token-a3-attach-file-input").setInputFiles({
@@ -216,15 +231,11 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("token-a3-upload-success").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar modal Token A3" }).click();
 
-    // 3C. Cadastro manual + Detalhe + Atividade
-    await page.getByTestId("btn-novo-processo").click();
-    await page.getByRole("button", { name: "Ex. TJSP" }).click();
-    await page.getByText("DV OK").waitFor({ state: "visible" });
-    await page.getByPlaceholder(/Partes \(ex\.:/i).fill("Empresa Teste SP × Banco Teste");
-    await page.getByPlaceholder(/Juízo \/ Vara/i).fill("10ª Vara Cível SP");
-    await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
+    // 3C. Abrir detalhe do processo + Sincronização automática de Dados & Últimos Históricos + Atividade
     await page.getByText("Empresa Teste SP × Banco Teste").first().click();
     await page.getByText("Dados do Processo").waitFor({ state: "visible" });
+    await page.getByTestId("detail-sync-portals-btn").waitFor({ state: "visible" });
+    await page.getByTestId("detail-enrichment-status").waitFor({ state: "visible", timeout: 20_000 });
     await page.getByTestId("detail-token-a3-btn").waitFor({ state: "visible" });
     await page.getByTestId("detail-activity-input").fill("Juntar contrato assinado E2E");
     await page.getByTestId("detail-activity-submit").click();

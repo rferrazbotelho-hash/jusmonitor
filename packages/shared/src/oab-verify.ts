@@ -30,6 +30,11 @@ export interface OabVerifiedProcessSample {
   courtUnit: string;
   proceduralClass: string;
   partiesSummary: string;
+  authorName?: string;
+  defendantName?: string;
+  authorLawyer?: string;
+  defendantLawyer?: string;
+  communicationType?: string;
   filedOrPublishedAt: string;
   excerpt: string;
   sourceUrl: string;
@@ -155,14 +160,37 @@ export function extractVerifiedLawyerFromComunicaItems(
     const courtAcronym = court?.acronym || item.siglaTribunal || "CNJ";
     if (courtAcronym) courtsSet.add(courtAcronym);
 
-    if (cnjFormatted && processesByCnj.size < 8 && !processesByCnj.has(cnjFormatted)) {
-      const parties = (item.destinatarios ?? [])
-        .map((d) => (d.nome ?? "").trim())
+    if (cnjFormatted && processesByCnj.size < 12 && !processesByCnj.has(cnjFormatted)) {
+      const authors: string[] = [];
+      const defendants: string[] = [];
+      for (const d of item.destinatarios ?? []) {
+        const nm = d.nome ? formatBrazilianProperName(d.nome) : "";
+        if (!nm) continue;
+        const polo = (d.polo || "").toUpperCase();
+        if (polo === "A" || polo === "AUTOR" || polo === "RECLAMANTE") authors.push(nm);
+        else if (polo === "P" || polo === "REU" || polo === "RÉU" || polo === "RECLAMADO") defendants.push(nm);
+        else if (authors.length === 0) authors.push(nm);
+        else defendants.push(nm);
+      }
+      const lawyerLabels = (item.destinatarioadvogados ?? [])
+        .map((da) => {
+          const a = da.advogado;
+          if (!a?.nome) return "";
+          const f = formatBrazilianProperName(a.nome);
+          return a.numero_oab ? `${f} (OAB/${a.uf_oab || uf} ${a.numero_oab})` : f;
+        })
         .filter(Boolean);
       const dateStr =
         item.data_disponibilizacao ||
         item.datadisponibilizacao ||
         new Date().toISOString().slice(0, 10);
+
+      const authorName = authors[0] || undefined;
+      const defendantName = defendants[0] || undefined;
+      const partiesSummary =
+        authorName && defendantName
+          ? `${authorName} × ${defendantName}`
+          : authorName || defendantName || `Autos ${cnjFormatted}`;
 
       processesByCnj.set(cnjFormatted, {
         cnjNumber: cnjFormatted,
@@ -173,13 +201,14 @@ export function extractVerifiedLawyerFromComunicaItems(
         countingRegime: court?.defaultCountingRegime || "CPC_BUSINESS_DAYS",
         courtUnit: item.nomeOrgao || `Órgão Julgador — ${courtAcronym}`,
         proceduralClass: item.nomeClasse || "Processo Judicial",
-        partiesSummary:
-          parties.length > 0
-            ? parties.slice(0, 2).map(formatBrazilianProperName).join(" × ")
-            : `Autos ${cnjFormatted}`,
+        partiesSummary,
+        authorName,
+        defendantName,
+        authorLawyer: lawyerLabels[0] || undefined,
+        defendantLawyer: lawyerLabels[1] || undefined,
         filedOrPublishedAt: dateStr,
         excerpt:
-          stripHtml(item.texto || "").slice(0, 240) ||
+          stripHtml(item.texto || "").slice(0, 320) ||
           "Publicação localizada via DJEN / CNJ (somente leitura).",
         sourceUrl:
           item.link ||

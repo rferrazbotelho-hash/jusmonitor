@@ -85,7 +85,6 @@ import {
   Newspaper,
   Paperclip,
   Plus,
-  RotateCcw,
   Scale,
   Search,
   Shield,
@@ -395,12 +394,6 @@ export function DashboardClient() {
   const changeDeadlineStatus = async (item: ApiDeadlineRecord, status: DeadlineStatus) => {
     const updated = await jusApi.patchDeadlineStatus(item.id, status);
     setDeadlines((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-  };
-
-  const handleResetDemo = async () => {
-    const fresh = await jusApi.resetDemoData();
-    applySnapshot(fresh);
-    setSelectedProcessId(null);
   };
 
   const handleImportAutoSearchHits = async (
@@ -737,16 +730,6 @@ export function DashboardClient() {
               <div className="px-3 py-1 text-[10px] text-slate-400 truncate">
                 Sessão: <strong className="text-slate-600">{session.username}</strong>
               </div>
-            )}
-            {!sidebarCollapsed && (
-              <button
-                type="button"
-                onClick={() => void handleResetDemo()}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Restaurar dados demo
-              </button>
             )}
             <button
               type="button"
@@ -1192,6 +1175,19 @@ export function DashboardClient() {
                     navigateTo("contatos");
                   }}
                   onOpenTokenA3={(proc) => setTokenA3Process(proc)}
+                  onProcessEnriched={({ process: updatedProc, movements: updatedMovs }) => {
+                    if (updatedProc) {
+                      setProcesses((prev) =>
+                        prev.map((p) => (p.id === updatedProc.id ? updatedProc : p))
+                      );
+                    }
+                    if (updatedMovs.length > 0) {
+                      setMovements((prev) => [
+                        ...updatedMovs,
+                        ...prev.filter((m) => m.cnjNumber !== selectedProcess.cnjNumber),
+                      ]);
+                    }
+                  }}
                 />
               ) : (
                 <ProcessesTableView

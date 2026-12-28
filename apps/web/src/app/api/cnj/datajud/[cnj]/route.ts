@@ -1,6 +1,11 @@
 import { parseCnjNumber } from "@jusmonitor/shared";
 import { NextResponse } from "next/server";
 
+export const preferredRegion = ["gru1"];
+
+const DATAJUD_PUBLIC_API_KEY =
+  "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==";
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ cnj: string }> }
@@ -23,17 +28,7 @@ export async function GET(
     );
   }
 
-  const apiKey = process.env.DATAJUD_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({
-      found: false,
-      source: "DATAJUD_NOT_CONFIGURED",
-      cnjNumber: parsed.formatted,
-      court: parsed.court,
-      movements: [],
-      notice: `Tribunal ${parsed.court.acronym} (${parsed.court.name}) validado com sucesso! Configure DATAJUD_API_KEY nas variáveis de ambiente da Vercel para consultas públicas ao vivo no DataJud CNJ.`,
-    });
-  }
+  const apiKey = (process.env.DATAJUD_API_KEY || DATAJUD_PUBLIC_API_KEY).trim();
 
   try {
     const endpoint = `https://api-publica.datajud.cnj.jus.br/${parsed.court.datajudAlias}/_search`;

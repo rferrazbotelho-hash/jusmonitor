@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { authService, type AuthSession } from "@/lib/auth-client";
-import { Lock, Mail, Scale, ShieldCheck, UserCheck } from "lucide-react";
+import { Lock, Mail, Scale, ShieldCheck } from "lucide-react";
 
 interface LoginScreenProps {
   onAuthenticated: (session: AuthSession) => void;
@@ -122,7 +122,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   autoComplete="username"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={mode === "login" ? "master ou seu@email.com.br" : "seu@email.com.br"}
+                  placeholder={mode === "login" ? "seu@email.com.br ou usuário" : "seu@email.com.br"}
                   className="h-10 w-full rounded-lg border border-slate-300 pr-3 pl-9 text-sm focus:border-[#0088e8] focus:outline-none"
                   required
                 />
@@ -169,19 +169,6 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
               {mode === "login" ? "ENTRAR NO JUSMONITOR" : "CADASTRAR E ENTRAR"}
             </button>
           </form>
-
-          {mode === "login" && (
-            <div className="mt-5 rounded-lg border border-sky-200 bg-sky-50/70 p-3 text-[11px] text-sky-950">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <UserCheck className="h-3.5 w-3.5 text-[#0088e8]" />
-                Acesso Master disponível
-              </div>
-              <div className="mt-0.5 text-slate-700">
-                Usuário: <code className="rounded bg-white px-1 font-semibold">master</code> ·
-                Senha: <code className="rounded bg-white px-1 font-semibold">master</code>
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">

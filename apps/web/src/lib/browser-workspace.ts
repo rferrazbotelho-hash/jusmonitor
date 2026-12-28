@@ -1,10 +1,8 @@
-"use client";
+﻿"use client";
 
 import {
   BRAZILIAN_COURTS_CATALOG,
-  buildValidCnjNumber,
   calculateDeterministicDeadline,
-  getPriorityCourtsForUf,
   maskCpfCnpj,
   normalizeOabNumber,
   parseCnjNumber,
@@ -17,6 +15,7 @@ import {
   type DeadlineStatus,
   type FinancialStatus,
   type OabVerifiedProcessSample,
+  type ProcessEnrichmentResult,
   type TrafficLightState,
   type UrgencyLevel,
 } from "@jusmonitor/shared";
@@ -79,9 +78,10 @@ function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function offsetIsoFromToday(daysOffset: number): string {
-  const dt = new Date();
-  dt.setUTCDate(dt.getUTCDate() + daysOffset);
+function addDaysIso(baseIso: string, days: number): string {
+  const dt = new Date(`${baseIso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return new Date().toISOString().slice(0, 10);
+  dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
 }
 
@@ -95,380 +95,6 @@ function computeTrafficLight(dueDateIso: string, status: DeadlineStatus): Traffi
   if (diffDays <= 3) return "RED";
   if (diffDays <= 10) return "YELLOW";
   return "GREEN";
-}
-
-function buildSeedRecordsForOab(oabUf: BrazilianUf, oabNumber: string) {
-  const nowIso = new Date().toISOString();
-  const todayIso = nowIso.slice(0, 10);
-  const ownerOab = formatOabKey(oabUf, oabNumber);
-  const priorityCourts = getPriorityCourtsForUf(oabUf);
-  const stateCourt = priorityCourts.find((c) => c.branch === "ESTADUAL") ?? priorityCourts[0];
-  const federalCourt = priorityCourts.find((c) => c.branch === "FEDERAL") ?? priorityCourts[0];
-  const laborCourt = priorityCourts.find((c) => c.branch === "TRABALHO" && c.acronym !== "TST") ?? priorityCourts[0];
-
-  const oabDigits = oabNumber.replace(/\D/g, "").padStart(4, "0").slice(-4);
-
-  const cnjState = buildValidCnjNumber({
-    sequenceNumber: `100${oabDigits}`,
-    year: 2026,
-    segmentCode: stateCourt.segmentCode,
-    tribunalCode: stateCourt.tribunalCode,
-    originUnitCode: "0001",
-  });
-  const cnjFederal = buildValidCnjNumber({
-    sequenceNumber: `500${oabDigits}`,
-    year: 2026,
-    segmentCode: federalCourt.segmentCode,
-    tribunalCode: federalCourt.tribunalCode,
-    originUnitCode: "7100",
-  });
-  const cnjLabor = buildValidCnjNumber({
-    sequenceNumber: `001${oabDigits}`,
-    year: 2026,
-    segmentCode: laborCourt.segmentCode,
-    tribunalCode: laborCourt.tribunalCode,
-    originUnitCode: "0014",
-  });
-  const cnjSeeu = buildValidCnjNumber({
-    sequenceNumber: `000${oabDigits}`,
-    year: 2026,
-    segmentCode: stateCourt.segmentCode,
-    tribunalCode: stateCourt.tribunalCode,
-    originUnitCode: "0024",
-  });
-
-  const processes: ApiProcessRecord[] = [
-    {
-      id: `proc-${oabUf}-${oabNumber}-1`,
-      cnjNumber: cnjState,
-      system: stateCourt.primarySystem,
-      court: stateCourt.acronym,
-      courtName: stateCourt.name,
-      uf: oabUf,
-      courtUnit: `4ª Vara Cível — Seccional ${oabUf}`,
-      proceduralClass: "Procedimento Comum Cível",
-      subject: "Indenização e Obrigação de Fazer",
-      partiesSummary: "Construtora Horizonte Ltda. × Condomínio Parque Sul",
-      countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: `https://${stateCourt.officialDomain}/`,
-      responsibleLawyer: ownerOab,
-      caseValueBrl: 245000,
-      condemnationValueBrl: 84500,
-      distributedAt: "2025-09-06",
-      createdAt: todayIso,
-      authorName: "Construtora Horizonte Ltda.",
-      authorLawyer: ownerOab,
-      defendantName: "Condomínio Parque Sul",
-      defendantLawyer: "Dr. Antônio Henrique Pereira",
-      mainClientRole: "AUTOR",
-      favorite: true,
-      processStatus: "ACTIVE",
-      tags: ["Cível", stateCourt.acronym],
-      ownerOab,
-      clientId: "cli-001",
-      notes: `Processo vinculado à ${ownerOab}.`,
-      lastScannedAt: nowIso,
-    },
-    {
-      id: `proc-${oabUf}-${oabNumber}-2`,
-      cnjNumber: cnjLabor,
-      system: laborCourt.primarySystem,
-      court: laborCourt.acronym,
-      courtName: laborCourt.name,
-      uf: oabUf,
-      courtUnit: `14ª Vara do Trabalho — ${laborCourt.acronym}`,
-      proceduralClass: "Ação Trabalhista — Rito Ordinário",
-      subject: "Horas Extras e Verbas Rescisórias",
-      partiesSummary: "Marina Silva Oliveira × TechNova Sistemas Ltda.",
-      countingRegime: "CLT_BUSINESS_DAYS",
-      sourceUrl: `https://${laborCourt.officialDomain}/`,
-      responsibleLawyer: ownerOab,
-      caseValueBrl: 176514.67,
-      condemnationValueBrl: 0,
-      distributedAt: "2025-11-12",
-      createdAt: todayIso,
-      authorName: "Marina Silva Oliveira",
-      authorLawyer: ownerOab,
-      defendantName: "TechNova Sistemas Ltda.",
-      defendantLawyer: "Dr. Marcos Vinícius Rocha",
-      mainClientRole: "AUTOR",
-      favorite: true,
-      processStatus: "ACTIVE",
-      tags: ["Trabalhista", laborCourt.acronym],
-      ownerOab,
-      clientId: "cli-004",
-      notes: "Prazo de 8 dias úteis (Art. 775 CLT).",
-      lastScannedAt: nowIso,
-    },
-    {
-      id: `proc-${oabUf}-${oabNumber}-3`,
-      cnjNumber: cnjFederal,
-      system: federalCourt.primarySystem,
-      court: federalCourt.acronym,
-      courtName: federalCourt.name,
-      uf: oabUf,
-      courtUnit: `2ª Vara Federal Cível — ${federalCourt.acronym}`,
-      proceduralClass: "Procedimento Comum Tributário",
-      subject: "Restituição de Indébito Tributário",
-      partiesSummary: "Indústria Têxtil Vale Verde Ltda. × União — Fazenda Nacional",
-      countingRegime: "CPC_BUSINESS_DAYS",
-      sourceUrl: `https://${federalCourt.officialDomain}/`,
-      responsibleLawyer: ownerOab,
-      caseValueBrl: 620000,
-      condemnationValueBrl: 0,
-      distributedAt: "2025-05-19",
-      createdAt: todayIso,
-      authorName: "Indústria Têxtil Vale Verde Ltda.",
-      authorLawyer: ownerOab,
-      defendantName: "União — Fazenda Nacional",
-      defendantLawyer: "PGFN",
-      mainClientRole: "AUTOR",
-      favorite: false,
-      processStatus: "ACTIVE",
-      tags: ["Federal", federalCourt.acronym],
-      ownerOab,
-      clientId: "cli-002",
-      notes: "Contrarrazões de apelação.",
-      lastScannedAt: nowIso,
-    },
-    {
-      id: `proc-${oabUf}-${oabNumber}-4`,
-      cnjNumber: cnjSeeu,
-      system: "SEEU",
-      court: stateCourt.acronym,
-      courtName: stateCourt.name,
-      uf: oabUf,
-      courtUnit: `Vara de Execuções Penais — ${oabUf}`,
-      proceduralClass: "Execução da Pena (SEEU)",
-      subject: "Progressão de Regime / Remição",
-      partiesSummary: `Ministério Público (${oabUf}) × Carlos Eduardo Mendes`,
-      countingRegime: "CPP_CALENDAR_DAYS",
-      sourceUrl: "https://seeu.pje.jus.br/seeu/",
-      responsibleLawyer: ownerOab,
-      caseValueBrl: 0,
-      condemnationValueBrl: 0,
-      distributedAt: "2025-08-14",
-      createdAt: todayIso,
-      authorName: `Ministério Público (${oabUf})`,
-      authorLawyer: "Promotoria de Execuções Penais",
-      defendantName: "Carlos Eduardo Mendes",
-      defendantLawyer: ownerOab,
-      mainClientRole: "REU",
-      favorite: false,
-      processStatus: "ACTIVE",
-      tags: ["SEEU", "Urgente"],
-      ownerOab,
-      clientId: "cli-003",
-      notes: "Dias corridos sem suspensão de recesso (réu preso).",
-      lastScannedAt: nowIso,
-    },
-  ];
-
-  const calcSeeu = calculateDeterministicDeadline({
-    triggerDate: offsetIsoFromToday(-3),
-    days: 5,
-    regime: "CPP_CALENDAR_DAYS",
-    doubleDeadline: false,
-    extraHolidays: [],
-    isDjeDisponibilizacao: false,
-  });
-  const calcState = calculateDeterministicDeadline({
-    triggerDate: offsetIsoFromToday(-2),
-    days: 5,
-    regime: "CPC_BUSINESS_DAYS",
-    doubleDeadline: false,
-    extraHolidays: [],
-    isDjeDisponibilizacao: false,
-  });
-  const calcLabor = calculateDeterministicDeadline({
-    triggerDate: offsetIsoFromToday(-1),
-    days: 8,
-    regime: "CLT_BUSINESS_DAYS",
-    doubleDeadline: false,
-    extraHolidays: [],
-    isDjeDisponibilizacao: false,
-  });
-  const calcFederal = calculateDeterministicDeadline({
-    triggerDate: offsetIsoFromToday(-4),
-    days: 15,
-    regime: "CPC_BUSINESS_DAYS",
-    doubleDeadline: false,
-    extraHolidays: [],
-    isDjeDisponibilizacao: false,
-  });
-
-  const makeDeadline = (
-    id: string,
-    proc: ApiProcessRecord,
-    calc: ReturnType<typeof calculateDeterministicDeadline>,
-    title: string,
-    suggestedAct: string,
-    literalExcerpt: string,
-    aiCategory: string,
-    urgency: UrgencyLevel,
-    status: DeadlineStatus = "OPEN"
-  ): ApiDeadlineRecord => ({
-    id,
-    cnjNumber: proc.cnjNumber,
-    system: proc.system,
-    court: proc.court,
-    courtUnit: proc.courtUnit,
-    proceduralClass: proc.proceduralClass,
-    partiesSummary: proc.partiesSummary,
-    title,
-    suggestedAct,
-    literalExcerpt,
-    aiCategory,
-    aiRationale: `Prazo determinístico vinculado à ${ownerOab}.`,
-    regime: calc.regime,
-    triggerDate: calc.triggerDate,
-    publicationDate: calc.publicationDate,
-    startDate: calc.startDate,
-    dueDate: calc.dueDate,
-    effectiveDays: calc.effectiveDays,
-    recessApplied: calc.recessApplied,
-    legalBasis: calc.legalBasis,
-    auditTrail: calc.auditTrail,
-    trafficLight: computeTrafficLight(calc.dueDate, status),
-    urgency,
-    status,
-    conferido_por_humano: false,
-    reviewedBy: null,
-    reviewedAt: null,
-    reviewNotes: null,
-    sha256Hash: simpleDeterministicHex64(`${ownerOab}|${proc.cnjNumber}|${literalExcerpt}`),
-    sourceUrl: proc.sourceUrl,
-    scannedAt: nowIso,
-  });
-
-  const deadlines: ApiDeadlineRecord[] = [
-    makeDeadline(
-      `dl-${oabUf}-${oabNumber}-1`,
-      processes[3],
-      calcSeeu,
-      `Indeferimento de progressão de regime (SEEU ${oabUf})`,
-      "Interpor Agravo em Execução (Art. 197 LEP / Súmula 700 STF) impugnando o requisito subjetivo.",
-      "Indefiro, por ora, o pedido de progressão ao regime semiaberto. Intime-se a Defesa pelo prazo legal de 05 (cinco) dias.",
-      "EXECUCAO_PENAL_INCIDENTE",
-      "CRITICAL"
-    ),
-    makeDeadline(
-      `dl-${oabUf}-${oabNumber}-2`,
-      processes[0],
-      calcState,
-      `Sentença parcial — omissão em honorários (${stateCourt.acronym})`,
-      "Opor Embargos de Declaração (Art. 1.022 CPC) para suprir omissão na base de cálculo dos honorários.",
-      "Julgo parcialmente procedentes os pedidos iniciais para condenar a ré ao pagamento de R$ 84.500,00. Publique-se. Intimem-se.",
-      "SENTENCA_OU_DECISAO",
-      "CRITICAL"
-    ),
-    makeDeadline(
-      `dl-${oabUf}-${oabNumber}-3`,
-      processes[1],
-      calcLabor,
-      `Sentença trabalhista — Recurso Ordinário (${laborCourt.acronym})`,
-      "Interpor Recurso Ordinário (Art. 895 CLT) dentro do prazo de 8 dias úteis trabalhistas.",
-      "Julgo procedente em parte a reclamação trabalhista. Intimem-se as partes pelo DEJT (Art. 775 CLT).",
-      "RECURSO_OU_CONTRARRAZOES",
-      "HIGH",
-      "IN_PROGRESS"
-    ),
-    makeDeadline(
-      `dl-${oabUf}-${oabNumber}-4`,
-      processes[2],
-      calcFederal,
-      `Intimação para Contrarrazões de Apelação (${federalCourt.acronym})`,
-      "Protocolar Contrarrazões de Apelação (Art. 1.010 §1º CPC) em 15 dias úteis.",
-      "Intime-se a parte apelada para apresentar contrarrazões ao recurso de apelação interposto pela União no prazo de 15 (quinze) dias úteis.",
-      "RECURSO_OU_CONTRARRAZOES",
-      "HIGH"
-    ),
-  ];
-
-  const documents: ApiDocumentRecord[] = [
-    {
-      id: `doc-${oabUf}-${oabNumber}-1`,
-      ownerOab,
-      cnjNumber: cnjState,
-      title: `Contrato de Honorários — Construtora Horizonte (${ownerOab})`,
-      category: "CONTRATO",
-      aboutDescription: "Contrato assinado de prestação de serviços advocatícios cíveis com honorários fixos e cláusula de sucumbência.",
-      fileName: `contrato-honorarios-${oabUf.toLowerCase()}-${oabNumber}.pdf`,
-      mimeType: "application/pdf",
-      sizeKb: 412,
-      notes: `Vinculado à ${ownerOab}.`,
-      uploadedAt: nowIso,
-    },
-    {
-      id: `doc-${oabUf}-${oabNumber}-2`,
-      ownerOab,
-      cnjNumber: cnjLabor,
-      title: `Procuração Ad Judicia — Marina Silva Oliveira (${ownerOab})`,
-      category: "PROCURACAO",
-      aboutDescription: "Procuração judicial e extrajudicial assinada pela cliente com poderes especiais do Art. 105 do CPC.",
-      fileName: `procuracao-marina-${oabUf.toLowerCase()}.pdf`,
-      mimeType: "application/pdf",
-      sizeKb: 185,
-      notes: "Documento pronto para protocolo.",
-      uploadedAt: nowIso,
-    },
-  ];
-
-  const intimations: ApiIntimationRecord[] = [
-    {
-      id: `int-${oabUf}-${oabNumber}-1`,
-      cnjNumber: cnjState,
-      system: stateCourt.primarySystem,
-      court: stateCourt.acronym,
-      courtUnit: processes[0].courtUnit,
-      partiesSummary: processes[0].partiesSummary,
-      expeditionDate: offsetIsoFromToday(-3),
-      tacitScienceDeadlineDate: offsetIsoFromToday(7),
-      status: "PENDING_NON_OPENED",
-      summary: `Intimação listada em modo somente leitura para ${ownerOab} (NÃO ABERTA — Trava Anti-Ciência ativa).`,
-      rawContent: `Expediente ${stateCourt.acronym} | Prazo de graça de 10 dias (Lei 11.419/2006).`,
-      statutoryDays: 15,
-      sha256Hash: simpleDeterministicHex64(`INT|${ownerOab}|${cnjState}`),
-      sourceUrl: processes[0].sourceUrl,
-      scannedAt: nowIso,
-    },
-    {
-      id: `int-${oabUf}-${oabNumber}-2`,
-      cnjNumber: cnjSeeu,
-      system: "SEEU",
-      court: stateCourt.acronym,
-      courtUnit: processes[3].courtUnit,
-      partiesSummary: processes[3].partiesSummary,
-      expeditionDate: offsetIsoFromToday(-1),
-      tacitScienceDeadlineDate: offsetIsoFromToday(9),
-      status: "PENDING_NON_OPENED",
-      summary: "Intimação sobre cálculo de remição no SEEU (ciência preservada pelo modo somente leitura).",
-      rawContent: "Expediente SEEU | Intimação da Defesa sobre atestado de trabalho.",
-      statutoryDays: 5,
-      sha256Hash: simpleDeterministicHex64(`INT|${ownerOab}|${cnjSeeu}`),
-      sourceUrl: "https://seeu.pje.jus.br/seeu/",
-      scannedAt: nowIso,
-    },
-  ];
-
-  const movements: ApiMovementRecord[] = deadlines.map((d) => ({
-    id: `mov-${d.id}`,
-    cnjNumber: d.cnjNumber,
-    system: d.system,
-    court: d.court,
-    occurredAt: `${d.triggerDate}T14:30:00-03:00`,
-    title: d.title,
-    rawContent: d.literalExcerpt,
-    aiCategory: d.aiCategory,
-    aiUrgency: d.urgency,
-    aiSuggestedAct: d.suggestedAct,
-    aiLiteralExcerpt: d.literalExcerpt,
-    sha256Hash: d.sha256Hash,
-    sourceUrl: d.sourceUrl,
-    scannedAt: d.scannedAt,
-  }));
-
-  return { processes, deadlines, documents, intimations, movements };
 }
 
 export function buildBrowserSeedSnapshot(): DashboardSnapshot {
@@ -589,15 +215,9 @@ export const browserWorkspace = {
     return state;
   },
 
-  resetDemoData(): DashboardSnapshot {
-    const seed = buildBrowserSeedSnapshot();
-    saveState(seed);
-    return seed;
-  },
-
   /**
-   * Configura a conta OAB ativa (Número da OAB + Estado + Nome confirmado na integração OAB/CNJ).
-   * Garante dados, processos reais importados e documentos vinculados àquela OAB específica.
+   * Configura a conta OAB ativa trabalhando 100% com dados reais confirmados pelos portais (CNJ/DJEN).
+   * Nenhum processo, cliente, prazo ou documento fictício/demo é criado.
    */
   configureOab(params: {
     oabNumber: string;
@@ -633,14 +253,15 @@ export const browserWorkspace = {
       const nowIso = new Date().toISOString();
       const todayIso = nowIso.slice(0, 10);
 
-      // Importa processos reais localizados na verificação OAB/CNJ (somente leitura)
+      // Importa APENAS processos reais localizados nos portais oficiais CNJ/OAB (somente leitura)
       if (Array.isArray(params.importedProcesses) && params.importedProcesses.length > 0) {
         for (const hit of params.importedProcesses) {
           const existing = state.processes.find((p) => p.cnjNumber === hit.cnjNumber);
+          const [firstParty, secondParty] = hit.partiesSummary
+            .split(/[×x]/i)
+            .map((s) => s.trim());
+
           if (!existing) {
-            const [firstParty, secondParty] = hit.partiesSummary
-              .split(/[×x]/i)
-              .map((s) => s.trim());
             state.processes.unshift({
               id: makeId("proc-oab"),
               cnjNumber: hit.cnjNumber,
@@ -650,7 +271,7 @@ export const browserWorkspace = {
               uf: hit.uf,
               courtUnit: hit.courtUnit,
               proceduralClass: hit.proceduralClass,
-              subject: "Sincronizado via Integração OAB / CNJ (Somente Leitura)",
+              subject: hit.communicationType || "Publicação Oficial DJEN / CNJ",
               partiesSummary: hit.partiesSummary,
               countingRegime: hit.countingRegime,
               sourceUrl: hit.sourceUrl,
@@ -659,10 +280,10 @@ export const browserWorkspace = {
               condemnationValueBrl: null,
               distributedAt: hit.filedOrPublishedAt,
               createdAt: todayIso,
-              authorName: firstParty || hit.partiesSummary,
-              authorLawyer: resolvedLawyerName,
-              defendantName: secondParty || "Parte Contrária",
-              defendantLawyer: "A confirmar nos autos",
+              authorName: hit.authorName || firstParty || hit.partiesSummary,
+              authorLawyer: hit.authorLawyer || `${resolvedLawyerName} (${ownerOab})`,
+              defendantName: hit.defendantName || secondParty || "Parte Contrária",
+              defendantLawyer: hit.defendantLawyer || "Verificar nos autos",
               mainClientRole: "AUTOR",
               favorite: false,
               processStatus: "ACTIVE",
@@ -676,64 +297,163 @@ export const browserWorkspace = {
             existing.ownerOab = ownerOab;
             existing.responsibleLawyer = `${resolvedLawyerName} (${ownerOab})`;
           }
+
+          // Registra histórico real da publicação DJEN/CNJ
+          const movHash = simpleDeterministicHex64(
+            `DJEN|${hit.cnjNumber}|${hit.filedOrPublishedAt}|${hit.excerpt}`
+          );
+          if (!state.movements.some((m) => m.sha256Hash === movHash)) {
+            state.movements.unshift({
+              id: makeId("mov-djen"),
+              cnjNumber: hit.cnjNumber,
+              system: hit.system,
+              court: hit.courtAcronym,
+              occurredAt: `${hit.filedOrPublishedAt.slice(0, 10)}T12:00:00.000Z`,
+              title: `[DJEN / Comunica PJe] Publicação Oficial — ${hit.courtAcronym}`,
+              rawContent: hit.excerpt,
+              aiCategory: "PUBLICACAO_DJEN",
+              aiUrgency: "MEDIUM",
+              aiSuggestedAct: "Conferir teor integral no portal oficial (sem ciência automática).",
+              aiLiteralExcerpt: hit.excerpt,
+              sha256Hash: movHash,
+              sourceUrl: hit.sourceUrl,
+              scannedAt: nowIso,
+            });
+          }
+
+          // Registra intimação/publicação real na fila (modo Anti-Ciência)
+          const intHash = simpleDeterministicHex64(
+            `INT-DJEN|${hit.cnjNumber}|${hit.filedOrPublishedAt}`
+          );
+          if (!state.intimations.some((i) => i.sha256Hash === intHash)) {
+            state.intimations.unshift({
+              id: makeId("int-djen"),
+              cnjNumber: hit.cnjNumber,
+              system: hit.system,
+              court: hit.courtAcronym,
+              courtUnit: hit.courtUnit,
+              partiesSummary: hit.partiesSummary,
+              expeditionDate: hit.filedOrPublishedAt.slice(0, 10),
+              tacitScienceDeadlineDate: addDaysIso(hit.filedOrPublishedAt, 10),
+              status: "PENDING_NON_OPENED",
+              summary: hit.excerpt.slice(0, 220),
+              rawContent: hit.excerpt,
+              statutoryDays: hit.countingRegime === "CPP_CALENDAR_DAYS" ? 5 : 15,
+              sha256Hash: intHash,
+              sourceUrl: hit.sourceUrl,
+              scannedAt: nowIso,
+            });
+          }
         }
       }
 
-      const oabProcessCnjs = new Set(
-        state.processes.filter((p) => p.ownerOab === ownerOab).map((p) => p.cnjNumber)
+      state.processes = state.processes.map((p) =>
+        p.ownerOab === ownerOab
+          ? { ...p, responsibleLawyer: `${resolvedLawyerName} (${ownerOab})` }
+          : p
       );
-      const hasAnyDeadlineForOab = state.deadlines.some((d) =>
-        oabProcessCnjs.has(d.cnjNumber)
-      );
-      const hasAnyDocForOab = state.documents.some((d) => d.ownerOab === ownerOab);
-
-      if (!hasAnyDeadlineForOab || !hasAnyDocForOab) {
-        const seeded = buildSeedRecordsForOab(params.oabUf, cleanOab);
-        if (!hasAnyDeadlineForOab) {
-          for (const proc of seeded.processes) {
-            if (!state.processes.some((p) => p.cnjNumber === proc.cnjNumber)) {
-              state.processes.push({
-                ...proc,
-                responsibleLawyer: `${resolvedLawyerName} (${ownerOab})`,
-                authorLawyer: resolvedLawyerName,
-              });
-            }
-          }
-          for (const dl of seeded.deadlines) {
-            if (!state.deadlines.some((d) => d.id === dl.id)) {
-              state.deadlines.push(dl);
-            }
-          }
-          for (const intim of seeded.intimations) {
-            if (!state.intimations.some((i) => i.id === intim.id)) {
-              state.intimations.unshift(intim);
-            }
-          }
-          for (const mov of seeded.movements) {
-            if (!state.movements.some((m) => m.id === mov.id)) {
-              state.movements.unshift(mov);
-            }
-          }
-        }
-        if (!hasAnyDocForOab) {
-          for (const doc of seeded.documents) {
-            if (!state.documents.some((d) => d.id === doc.id)) {
-              state.documents.unshift(doc);
-            }
-          }
-        }
-      } else {
-        // Atualiza o nome do advogado responsável nos processos desta OAB
-        state.processes = state.processes.map((p) =>
-          p.ownerOab === ownerOab
-            ? { ...p, responsibleLawyer: `${resolvedLawyerName} (${ownerOab})` }
-            : p
-        );
-      }
     }
 
     saveState(state);
     return this.getDashboard();
+  },
+
+  /**
+   * Aplica dados reais e históricos oficiais coletados de DataJud CNJ + DJEN + Jusbrasil/Digesto
+   * diretamente no processo e na linha do tempo de Últimos Históricos do usuário.
+   */
+  applyProcessEnrichment(enrichment: ProcessEnrichmentResult): {
+    process: ApiProcessRecord | null;
+    movements: ApiMovementRecord[];
+  } {
+    const state = loadState();
+    const nowIso = enrichment.enrichedAt || new Date().toISOString();
+    const procIndex = state.processes.findIndex(
+      (p) => p.cnjNumber === enrichment.cnjNumber
+    );
+
+    let updatedProcess: ApiProcessRecord | null = null;
+    if (procIndex >= 0) {
+      const current = state.processes[procIndex];
+      const pd = enrichment.processData;
+      const liveTags = new Set(current.tags ?? []);
+      for (const st of enrichment.portalStatuses) {
+        if (st.status === "LIVE_OK") {
+          liveTags.add(
+            st.portal === "DATAJUD_CNJ"
+              ? "DataJud CNJ"
+              : st.portal === "DJEN_CNJ"
+                ? "DJEN/CNJ"
+                : "Jusbrasil API"
+          );
+        }
+      }
+
+      updatedProcess = {
+        ...current,
+        court: enrichment.court?.acronym || current.court,
+        courtName: enrichment.court?.name || current.courtName,
+        uf: enrichment.court?.uf || current.uf,
+        system: enrichment.court?.system || current.system,
+        countingRegime: enrichment.court?.countingRegime || current.countingRegime,
+        proceduralClass: pd.proceduralClass || current.proceduralClass,
+        subject: pd.subject || current.subject,
+        courtUnit: pd.courtUnit || current.courtUnit,
+        distributedAt: pd.distributedAt || current.distributedAt,
+        caseValueBrl: pd.caseValueBrl ?? current.caseValueBrl,
+        condemnationValueBrl: pd.condemnationValueBrl ?? current.condemnationValueBrl,
+        authorName: pd.authorName || current.authorName,
+        authorLawyer: pd.authorLawyer || current.authorLawyer,
+        defendantName: pd.defendantName || current.defendantName,
+        defendantLawyer: pd.defendantLawyer || current.defendantLawyer,
+        partiesSummary: pd.partiesSummary || current.partiesSummary,
+        tags: Array.from(liveTags),
+        lastScannedAt: enrichment.histories[0]?.occurredAt || nowIso,
+      };
+      state.processes[procIndex] = updatedProcess;
+    }
+
+    const newMovs: ApiMovementRecord[] = enrichment.histories.map((h) => ({
+      id: h.id,
+      cnjNumber: enrichment.cnjNumber,
+      system: enrichment.court?.system || updatedProcess?.system || "PJE",
+      court: enrichment.court?.acronym || updatedProcess?.court || "CNJ",
+      occurredAt: h.occurredAt,
+      title: `[${h.sourceLabel}] ${h.title}`,
+      rawContent: h.rawContent,
+      aiCategory: h.source,
+      aiUrgency: "MEDIUM",
+      aiSuggestedAct: "Acompanhar andamento oficial no tribunal (modo Anti-Ciência).",
+      aiLiteralExcerpt: h.rawContent,
+      sha256Hash: simpleDeterministicHex64(
+        `${enrichment.cnjNumber}|${h.source}|${h.occurredAt}|${h.title}`
+      ),
+      sourceUrl: h.sourceUrl,
+      scannedAt: nowIso,
+    }));
+
+    const otherProcessMovs = state.movements.filter(
+      (m) => m.cnjNumber !== enrichment.cnjNumber
+    );
+    const existingForThis = state.movements.filter(
+      (m) => m.cnjNumber === enrichment.cnjNumber
+    );
+    const seenHashes = new Set<string>();
+    const mergedForThis: ApiMovementRecord[] = [];
+    for (const m of [...newMovs, ...existingForThis]) {
+      if (seenHashes.has(m.sha256Hash)) continue;
+      seenHashes.add(m.sha256Hash);
+      mergedForThis.push(m);
+    }
+    mergedForThis.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+
+    state.movements = [...mergedForThis, ...otherProcessMovs];
+    saveState(state);
+
+    return {
+      process: updatedProcess,
+      movements: mergedForThis,
+    };
   },
 
   saveProfile(patch: Partial<WorkspaceProfile>): WorkspaceProfile {

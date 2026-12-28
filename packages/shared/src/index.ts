@@ -11,3 +11,4 @@ export * from "./oab-verify.js";
 export * from "./court-portals.js";
 export * from "./jusbrasil-connector.js";
 export * from "./multi-search.js";
+export * from "./process-enrich.js";

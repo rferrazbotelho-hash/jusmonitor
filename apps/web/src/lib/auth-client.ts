@@ -181,8 +181,7 @@ export const authService = {
     if (!match || match.passwordHash !== hashSecret(password)) {
       return {
         ok: false,
-        error:
-          "Credenciais inválidas. Verifique seu e-mail/usuário e senha (ou use master / master).",
+        error: "Credenciais inválidas. Verifique seu e-mail/usuário e senha.",
       };
     }
 

@@ -27,6 +27,7 @@ import {
   type OabVerificationResult,
   type OabVerifiedProcessSample,
   type OabVerifyInput,
+  type ProcessEnrichmentResult,
   type ScanStatus,
   type TrafficLightState,
   type UrgencyLevel,
@@ -314,10 +315,6 @@ export const jusApi = {
     return { data: browserWorkspace.getDashboard(), mode: EXTERNAL_API_URL ? "EXTERNAL_API" : "BROWSER_CLOUD" };
   },
 
-  async resetDemoData(): Promise<DashboardSnapshot> {
-    return browserWorkspace.resetDemoData();
-  },
-
   async saveProfile(profile: Partial<WorkspaceProfile>): Promise<WorkspaceProfile> {
     return browserWorkspace.saveProfile(profile);
   },
@@ -497,6 +494,26 @@ export const jusApi = {
         jusbrasilApiToken: body.jusbrasilApiToken || savedJbToken || undefined,
       }),
     });
+  },
+
+  async enrichProcess(cnjNumber: string): Promise<{
+    enrichment: ProcessEnrichmentResult;
+    process: ApiProcessRecord | null;
+    movements: ApiMovementRecord[];
+  }> {
+    const targetUrl = EXTERNAL_API_URL
+      ? `${EXTERNAL_API_URL}/v1/processes/enrich`
+      : "/api/processes/enrich";
+    const savedJbToken = this.getJusbrasilToken();
+    const enrichment = await fetchJson<ProcessEnrichmentResult>(targetUrl, {
+      method: "POST",
+      body: JSON.stringify({
+        cnjNumber,
+        jusbrasilApiToken: savedJbToken || undefined,
+      }),
+    });
+    const persisted = browserWorkspace.applyProcessEnrichment(enrichment);
+    return { enrichment, ...persisted };
   },
 
   async searchJusbrasil(
