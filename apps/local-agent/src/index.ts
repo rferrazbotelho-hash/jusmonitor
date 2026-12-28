@@ -7,6 +7,10 @@ import {
   isAllowedJudicialUrl,
 } from "./security/anti-ciencia.js";
 import { EphemeralCertificateSession } from "./security/cert-session.js";
+import {
+  launchPjeOfficeProExecutable,
+  validatePjeOfficeProAndCertificates,
+} from "./security/pjeoffice-validator.js";
 
 const PORT = Number(process.env.LOCAL_AGENT_PORT ?? 43110);
 const HOST = "127.0.0.1";
@@ -105,6 +109,22 @@ const server = createServer(async (req, res) => {
           "Trava Anti-Ciência ATIVA + Allowlist .jus.br/.gov.br. O PIN do Token A3 nunca é salvo em disco, logs ou banco.",
       })
     );
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/agent/pjeoffice/validate") {
+    const report = await validatePjeOfficeProAndCertificates();
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(report));
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/agent/pjeoffice/launch") {
+    const launched = launchPjeOfficeProExecutable();
+    res.writeHead(launched.launched ? 200 : 404, {
+      "Content-Type": "application/json; charset=utf-8",
+    });
+    res.end(JSON.stringify(launched));
     return;
   }
 

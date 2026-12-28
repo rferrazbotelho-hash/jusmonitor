@@ -73,6 +73,26 @@ export function TokenA3Modal({
   }, [process]);
 
   const [probingAgent, setProbingAgent] = useState(false);
+  const [validatingPjeOffice, setValidatingPjeOffice] = useState(false);
+  const [pjeValidation, setPjeValidation] = useState<Awaited<
+    ReturnType<typeof jusApi.validatePjeOfficePro>
+  > | null>(null);
+
+  const handleValidatePjeOffice = async () => {
+    setValidatingPjeOffice(true);
+    try {
+      const report = await jusApi.validatePjeOfficePro();
+      setPjeValidation(report);
+      if (report.source === "LOCAL_AGENT") {
+        setAgentStatus({ checked: true, online: true, version: "1.7.0" });
+      }
+      if (report.pjeOfficeRunning) {
+        setAuthMethod("PJEOFFICE_A3");
+      }
+    } finally {
+      setValidatingPjeOffice(false);
+    }
+  };
 
   const handleProbeLocalAgent = async () => {
     setProbingAgent(true);
@@ -377,6 +397,97 @@ export function TokenA3Modal({
                     : "Clique para conectar ao app .exe"}
                 </div>
               </button>
+            </div>
+
+            {/* Validação direta PJeOffice Pro (porta 8800) + Certificados Windows CAPI */}
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-slate-900">
+                    Validação Direta — PJeOffice Pro &amp; Certificado A3/A1
+                  </div>
+                  <div className="text-[11px] text-slate-600">
+                    Verifica o serviço oficial <code className="font-mono">127.0.0.1:8800/pjeOffice/</code> e os certificados ICP-Brasil válidos.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-validate-pjeoffice"
+                  disabled={validatingPjeOffice}
+                  onClick={() => void handleValidatePjeOffice()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-indigo-600 px-3 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+                >
+                  {validatingPjeOffice ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  )}
+                  Validar PJeOffice Pro
+                </button>
+              </div>
+
+              {pjeValidation && (
+                <div
+                  data-testid="pjeoffice-validation-result"
+                  className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-[11px]"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant={pjeValidation.pjeOfficeRunning ? "success" : "warning"}>
+                      {pjeValidation.pjeOfficeRunning
+                        ? `PJeOffice Pro ATIVO (HTTP ${pjeValidation.pjeOfficeHttpStatus || 200})`
+                        : "PJeOffice Pro Inativo"}
+                    </Badge>
+                    {pjeValidation.source === "LOCAL_AGENT" && (
+                      <Badge variant="info">
+                        {pjeValidation.validCertificatesCount} Certificado(s) ICP-Brasil Válido(s)
+                      </Badge>
+                    )}
+                    {!pjeValidation.pjeOfficeRunning &&
+                      pjeValidation.pjeOfficeInstalled &&
+                      pjeValidation.source === "LOCAL_AGENT" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await jusApi.launchPjeOfficeProLocal();
+                            setPortalStatusMsg(res.message);
+                          }}
+                          className="rounded bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-amber-700 cursor-pointer"
+                        >
+                          Iniciar PJeOffice Pro
+                        </button>
+                      )}
+                  </div>
+                  <p className="text-slate-700">{pjeValidation.notice}</p>
+
+                  {pjeValidation.certificates.length > 0 && (
+                    <div className="space-y-1.5 border-t border-slate-100 pt-2">
+                      {pjeValidation.certificates.map((cert, i) => (
+                        <div
+                          key={`${cert.thumbprintShort}-${i}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-2.5 py-1.5"
+                        >
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {cert.holderName}{" "}
+                              {cert.documentMasked && (
+                                <span className="font-mono text-[10px] text-slate-500">
+                                  ({cert.documentMasked})
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              Emissor: {cert.issuer} · Validade: {cert.validUntil}
+                            </div>
+                          </div>
+                          <Badge variant={cert.isExpired ? "destructive" : "success"}>
+                            {cert.isExpired ? "Expirado" : "Válido · Pronto A3/A1"}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

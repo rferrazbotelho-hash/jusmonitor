@@ -1,9 +1,118 @@
 const { app, BrowserWindow, Menu, shell, dialog, session } = require("electron");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const { createServer } = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 const fs = require("node:fs");
+
+const PJEOFFICE_DIR = "C:\\Program Files\\PJeOffice Pro";
+const PJEOFFICE_EXE = path.join(PJEOFFICE_DIR, "pjeoffice-pro.exe");
+const PJEOFFICE_HEARTBEAT_URL = "http://127.0.0.1:8800/pjeOffice/";
+
+function maskDocLgpd(digits) {
+  if (digits.length === 11) return `${digits.slice(0, 3)}.***.***-${digits.slice(9)}`;
+  if (digits.length === 14) return `${digits.slice(0, 2)}.***.***/****-${digits.slice(12)}`;
+  return null;
+}
+
+function readWindowsCertsDesktop() {
+  return new Promise((resolve) => {
+    if (process.platform !== "win32") return resolve([]);
+    const ps =
+      "Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.HasPrivateKey } | Select-Object Subject, Issuer, @{N='NotAfter';E={$_.NotAfter.ToString('o')}}, HasPrivateKey, Thumbprint | ConvertTo-Json -Compress";
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", ps],
+      { timeout: 6000 },
+      (err, stdout) => {
+        if (err || !stdout || !stdout.trim()) return resolve([]);
+        try {
+          const parsed = JSON.parse(stdout.trim());
+          const rows = Array.isArray(parsed) ? parsed : [parsed];
+          const nowMs = Date.now();
+          const certs = rows
+            .filter((r) => Boolean(r && r.Subject))
+            .map((r) => {
+              const subject = String(r.Subject || "");
+              const issuer = String(r.Issuer || "");
+              const cnMatch = subject.match(/CN=([^,]+)/i);
+              const rawCn = cnMatch ? cnMatch[1].trim() : subject.trim();
+              const parts = rawCn.split(":");
+              const digits = (parts[1] || "").replace(/\D/g, "");
+              const issuerCn = (issuer.match(/CN=([^,]+)/i) || [])[1] || issuer.slice(0, 80);
+              const validUntil = String(r.NotAfter || "");
+              const validMs = Date.parse(validUntil);
+              const isExpired = Number.isFinite(validMs) ? validMs < nowMs : false;
+              const isIcpBrasil =
+                /ICP-Brasil|RFB|e-CPF|e-CNPJ|OAB|Certisign|Serasa|Soluti|Valid|Syngular/i.test(
+                  subject + " " + issuer
+                );
+              return {
+                holderName: (parts[0] || rawCn).trim(),
+                documentMasked: maskDocLgpd(digits),
+                issuer: issuerCn.trim(),
+                validUntil: validUntil ? validUntil.slice(0, 10) : "—",
+                isExpired,
+                hasPrivateKey: Boolean(r.HasPrivateKey),
+                isIcpBrasil,
+                thumbprintShort: String(r.Thumbprint || "").slice(0, 12),
+              };
+            })
+            .filter((c) => c.isIcpBrasil || Boolean(c.documentMasked))
+            .sort((a, b) => Number(a.isExpired) - Number(b.isExpired));
+          resolve(certs);
+        } catch {
+          resolve([]);
+        }
+      }
+    );
+  });
+}
+
+async function validatePjeOfficeDesktop() {
+  const checkedAt = new Date().toISOString();
+  const pjeOfficeInstalled = fs.existsSync(PJEOFFICE_EXE);
+  let pjeOfficeRunning = false;
+  let pjeOfficeHttpStatus = null;
+  try {
+    const res = await fetch(PJEOFFICE_HEARTBEAT_URL, {
+      method: "GET",
+      signal: AbortSignal.timeout(2500),
+    });
+    pjeOfficeHttpStatus = res.status;
+    pjeOfficeRunning = res.status >= 200 && res.status < 400;
+  } catch {
+    pjeOfficeRunning = false;
+  }
+  const certificates = await readWindowsCertsDesktop();
+  const validCertificatesCount = certificates.filter(
+    (c) => !c.isExpired && c.hasPrivateKey
+  ).length;
+  const readyForTokenA3 = pjeOfficeRunning && validCertificatesCount > 0;
+  const notice = readyForTokenA3
+    ? `PJeOffice Pro ATIVO (HTTP ${pjeOfficeHttpStatus} em 127.0.0.1:8800) com ${validCertificatesCount} certificado(s) ICP-Brasil válido(s).`
+    : pjeOfficeRunning
+      ? "PJeOffice Pro ATIVO na porta 8800. Conecte seu Token A3 USB para autenticar nos portais."
+      : pjeOfficeInstalled
+        ? "PJeOffice Pro instalado, mas parado. Clique em 'Iniciar PJeOffice Pro'."
+        : "PJeOffice Pro não encontrado em C:\\Program Files\\PJeOffice Pro.";
+
+  return {
+    pjeOfficeInstalled,
+    pjeOfficePath: PJEOFFICE_EXE,
+    pjeOfficeRunning,
+    pjeOfficeEndpoint: PJEOFFICE_HEARTBEAT_URL,
+    pjeOfficeHttpStatus,
+    certificatesFound: certificates.length,
+    validCertificatesCount,
+    certificates,
+    readyForTokenA3,
+    readOnlySafeMode: true,
+    pinPersisted: false,
+    checkedAt,
+    notice,
+  };
+}
 
 const LOCAL_AGENT_PORT = 43110;
 const READ_ONLY_SAFE_MODE = true;
@@ -91,6 +200,40 @@ function startEmbeddedLocalAgent() {
           tokenA3BridgeReady: true,
           securityNotice:
             "Trava Anti-Ciência ATIVA (READ_ONLY_SAFE_MODE = true). PIN nunca persistido em disco.",
+        })
+      );
+      return;
+    }
+
+    if (req.method === "GET" && req.url === "/agent/pjeoffice/validate") {
+      validatePjeOfficeDesktop().then((report) => {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(report));
+      });
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/agent/pjeoffice/launch") {
+      if (!fs.existsSync(PJEOFFICE_EXE)) {
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            launched: false,
+            message: `Executável não encontrado em ${PJEOFFICE_EXE}.`,
+          })
+        );
+        return;
+      }
+      spawn(PJEOFFICE_EXE, [], {
+        cwd: PJEOFFICE_DIR,
+        detached: true,
+        stdio: "ignore",
+      }).unref();
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          launched: true,
+          message: "PJeOffice Pro iniciado em segundo plano. Aguarde alguns segundos e valide novamente.",
         })
       );
       return;

@@ -106,4 +106,4 @@ O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.j
 npm run build:desktop
 ```
 
-Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.6.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.7.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

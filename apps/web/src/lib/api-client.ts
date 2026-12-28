@@ -611,4 +611,92 @@ export const jusApi = {
     }
     return { opened: Boolean(data.opened), notice: data.notice || "Portal aberto via Token A3." };
   },
+
+  async validatePjeOfficePro(): Promise<{
+    source: "LOCAL_AGENT" | "BROWSER_HEARTBEAT";
+    pjeOfficeInstalled: boolean;
+    pjeOfficeRunning: boolean;
+    pjeOfficeHttpStatus: number | null;
+    validCertificatesCount: number;
+    certificates: Array<{
+      holderName: string;
+      documentMasked: string | null;
+      issuer: string;
+      validUntil: string;
+      isExpired: boolean;
+      hasPrivateKey: boolean;
+      isIcpBrasil: boolean;
+      thumbprintShort: string;
+    }>;
+    readyForTokenA3: boolean;
+    notice: string;
+  }> {
+    // 1. Tenta validação completa via Agente Local / Desktop (porta 43110 -> PJeOffice 8800 + Windows CAPI)
+    try {
+      const res = await fetch("http://127.0.0.1:43110/agent/pjeoffice/validate", {
+        method: "GET",
+        signal: AbortSignal.timeout(3500),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          pjeOfficeInstalled: boolean;
+          pjeOfficeRunning: boolean;
+          pjeOfficeHttpStatus: number | null;
+          validCertificatesCount: number;
+          certificates: Array<{
+            holderName: string;
+            documentMasked: string | null;
+            issuer: string;
+            validUntil: string;
+            isExpired: boolean;
+            hasPrivateKey: boolean;
+            isIcpBrasil: boolean;
+            thumbprintShort: string;
+          }>;
+          readyForTokenA3: boolean;
+          notice: string;
+        };
+        return { source: "LOCAL_AGENT", ...data };
+      }
+    } catch {
+      // fallback via heartbeat GIF oficial do PJeOffice Pro (sem CORS!)
+    }
+
+    // 2. Fallback oficial via imagem 1x1 GIF do PJeOffice Pro (127.0.0.1:8800/pjeOffice/)
+    const running = await new Promise<boolean>((resolve) => {
+      if (typeof window === "undefined") return resolve(false);
+      const img = new Image();
+      const timer = setTimeout(() => resolve(false), 2200);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      img.src = `http://127.0.0.1:8800/pjeOffice/?t=${Date.now()}`;
+    });
+
+    return {
+      source: "BROWSER_HEARTBEAT",
+      pjeOfficeInstalled: running,
+      pjeOfficeRunning: running,
+      pjeOfficeHttpStatus: running ? 200 : null,
+      validCertificatesCount: 0,
+      certificates: [],
+      readyForTokenA3: running,
+      notice: running
+        ? "PJeOffice Pro detectado ATIVO na porta 8800! Para listar seus certificados A3/A1 instalados no Windows CAPI diretamente aqui, abra o JusMonitor Desktop (.exe)."
+        : "PJeOffice Pro não detectado em execução na porta 8800. Inicie o PJeOffice Pro (C:\\Program Files\\PJeOffice Pro) ou abra o JusMonitor Desktop (.exe).",
+    };
+  },
+
+  async launchPjeOfficeProLocal(): Promise<{ launched: boolean; message: string }> {
+    const res = await fetch("http://127.0.0.1:43110/agent/pjeoffice/launch", {
+      method: "POST",
+      signal: AbortSignal.timeout(3000),
+    });
+    return (await res.json()) as { launched: boolean; message: string };
+  },
 };
