@@ -25,7 +25,9 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Radar,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
   Unlock,
 } from "lucide-react";
@@ -34,6 +36,8 @@ interface OabDiscoveredProcessesPanelProps {
   oabNumber: string;
   oabUf: BrazilianUf;
   lawyerName: string;
+  antiCienciaOn: boolean;
+  deepSearchTrigger: number;
   existingCnjNumbers: string[];
   onImportProcesses: (hits: UnifiedProcessSearchHit[]) => Promise<number> | number;
   onOpenTokenA3: (processPreview: ApiProcessRecord) => void;
@@ -44,6 +48,8 @@ export function OabDiscoveredProcessesPanel({
   oabNumber,
   oabUf,
   lawyerName,
+  antiCienciaOn,
+  deepSearchTrigger,
   existingCnjNumbers,
   onImportProcesses,
   onOpenTokenA3,
@@ -68,10 +74,12 @@ export function OabDiscoveredProcessesPanel({
   const [checkingA3, setCheckingA3] = useState(false);
 
   const lastScannedKeyRef = useRef<string>("");
+  const lastDeepTriggerRef = useRef<number>(deepSearchTrigger);
 
   const runNationalScan = useCallback(
-    async (maxPages = 10) => {
+    async (options?: { maxPages?: number; deepSearch?: boolean }) => {
       if (!cleanOab) return;
+      const isDeep = Boolean(options?.deepSearch);
       setLoading(true);
       setError(null);
       setImportFeedback(null);
@@ -84,7 +92,9 @@ export function OabDiscoveredProcessesPanel({
           systemFilter: "ALL",
           researchType: "ALL_SYSTEMS",
           includeConfidential: true,
-          maxPages,
+          maxPages: isDeep ? 20 : options?.maxPages ?? 10,
+          deepSearch: isDeep,
+          lawyerName: lawyerName || undefined,
         });
         setResult(res);
         // Pré-seleciona todos os processos novos prontos para importação
@@ -101,7 +111,7 @@ export function OabDiscoveredProcessesPanel({
         setLoading(false);
       }
     },
-    [cleanOab, oabUf, existingSet]
+    [cleanOab, oabUf, lawyerName, existingSet]
   );
 
   // Dispara varredura automática nos 93 tribunais assim que o advogado abre Processos e Casos
@@ -113,8 +123,17 @@ export function OabDiscoveredProcessesPanel({
     const key = `${oabUf}:${cleanOab}`;
     if (lastScannedKeyRef.current === key) return;
     lastScannedKeyRef.current = key;
-    void runNationalScan(10);
-  }, [cleanOab, oabUf, runNationalScan]);
+    void runNationalScan({ maxPages: antiCienciaOn ? 10 : 20, deepSearch: !antiCienciaOn });
+  }, [cleanOab, oabUf, antiCienciaOn, runNationalScan]);
+
+  // Quando o usuário desliga o Anti-Ciência (Verde ON -> Vermelho OFF), dispara Pesquisa Profunda automaticamente
+  useEffect(() => {
+    if (!cleanOab) return;
+    if (deepSearchTrigger > lastDeepTriggerRef.current) {
+      lastDeepTriggerRef.current = deepSearchTrigger;
+      void runNationalScan({ maxPages: 20, deepSearch: true });
+    }
+  }, [cleanOab, deepSearchTrigger, runNationalScan]);
 
   const stats = useMemo(() => {
     const hits = result?.hits ?? [];
@@ -240,9 +259,13 @@ export function OabDiscoveredProcessesPanel({
               Cobertura: {result?.coveredCourtsCount ?? BRAZILIAN_COURTS_CATALOG.length}/
               {BRAZILIAN_COURTS_CATALOG.length} tribunais
             </Badge>
-            <Badge variant="success">
-              <ShieldCheck className="h-3 w-3" />
-              Anti-Ciência ON
+            <Badge variant={antiCienciaOn ? "success" : "destructive"}>
+              {antiCienciaOn ? (
+                <ShieldCheck className="h-3 w-3" />
+              ) : (
+                <ShieldAlert className="h-3 w-3" />
+              )}
+              {antiCienciaOn ? "Anti-Ciência ON" : "Anti-Ciência OFF · Profunda"}
             </Badge>
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
@@ -274,7 +297,18 @@ export function OabDiscoveredProcessesPanel({
             size="sm"
             variant="outline"
             disabled={loading}
-            onClick={() => void runNationalScan(10)}
+            onClick={() => void runNationalScan({ maxPages: 20, deepSearch: true })}
+            data-testid="btn-deep-search-93"
+            className="border-red-200 bg-red-50/70 text-red-800 hover:bg-red-100"
+          >
+            <Radar className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Pesquisa Profunda
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void runNationalScan({ maxPages: 10, deepSearch: !antiCienciaOn })}
             data-testid="rescan-93-courts-btn"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -368,11 +402,18 @@ export function OabDiscoveredProcessesPanel({
                     <button
                       type="button"
                       disabled={loading}
-                      onClick={() => void runNationalScan(20)}
+                      onClick={() => void runNationalScan({ maxPages: 20, deepSearch: true })}
                       className="rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-700 cursor-pointer"
                     >
                       Carregar + páginas (até 2.000)
                     </button>
+                  )}
+                  {result.deepSearchActive && result.deepStats && (
+                    <Badge variant="warning">
+                      Profunda: OAB ({result.deepStats.djenByOabCount}) · Nome (
+                      {result.deepStats.djenByNameCount}) · DataJud (
+                      {result.deepStats.datajudEnrichedCount})
+                    </Badge>
                   )}
                 </div>
 

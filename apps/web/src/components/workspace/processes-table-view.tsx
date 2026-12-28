@@ -42,6 +42,8 @@ interface ProcessesTableViewProps {
   oabNumber: string;
   oabUf: BrazilianUf;
   lawyerName: string;
+  antiCienciaOn: boolean;
+  deepSearchTrigger: number;
   onSelectProcess: (process: ApiProcessRecord) => void;
   onProcessCreated: (process: ApiProcessRecord) => void;
   onProcessUpdated: (process: ApiProcessRecord) => void;
@@ -58,6 +60,8 @@ export function ProcessesTableView({
   oabNumber,
   oabUf,
   lawyerName,
+  antiCienciaOn,
+  deepSearchTrigger,
   onSelectProcess,
   onProcessCreated,
   onProcessUpdated,
@@ -266,6 +270,8 @@ export function ProcessesTableView({
         oabNumber={oabNumber}
         oabUf={oabUf}
         lawyerName={lawyerName}
+        antiCienciaOn={antiCienciaOn}
+        deepSearchTrigger={deepSearchTrigger}
         existingCnjNumbers={processes.map((p) => p.cnjNumber)}
         onImportProcesses={onImportProcesses}
         onOpenTokenA3={onOpenTokenA3}

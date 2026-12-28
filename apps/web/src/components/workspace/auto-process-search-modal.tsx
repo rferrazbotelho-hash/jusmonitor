@@ -39,6 +39,8 @@ interface AutoProcessSearchModalProps {
   open: boolean;
   initialOabNumber: string;
   initialUf: BrazilianUf;
+  initialLawyerName?: string;
+  defaultDeepSearch?: boolean;
   existingCnjNumbers: string[];
   onClose: () => void;
   onImportProcesses: (hits: UnifiedProcessSearchHit[]) => Promise<number> | number;
@@ -78,6 +80,8 @@ export function AutoProcessSearchModal({
   open,
   initialOabNumber,
   initialUf,
+  initialLawyerName,
+  defaultDeepSearch = false,
   existingCnjNumbers,
   onClose,
   onImportProcesses,
@@ -102,6 +106,7 @@ export function AutoProcessSearchModal({
     "ALL_SYSTEMS" | "DJEN_DATAJUD" | "JUSBRASIL_ONLY" | "COURT_PORTAL_A3"
   >("ALL_SYSTEMS");
   const [includeConfidential, setIncludeConfidential] = useState(true);
+  const [deepSearch, setDeepSearch] = useState(defaultDeepSearch);
   const [showConfidentialAuth, setShowConfidentialAuth] = useState(false);
   const [pjeApiBaseUrl, setPjeApiBaseUrl] = useState("");
   const [pjeBearerToken, setPjeBearerToken] = useState("");
@@ -200,7 +205,9 @@ export function AutoProcessSearchModal({
         systemFilter,
         researchType,
         includeConfidential,
-        maxPages: maxPagesOverride ?? 10,
+        maxPages: maxPagesOverride ?? (deepSearch ? 20 : 10),
+        deepSearch,
+        lawyerName: initialLawyerName || undefined,
         pjeApiBaseUrl: pjeApiBaseUrl.trim() || undefined,
         pjeBearerToken: pjeBearerToken.trim() || undefined,
       });
@@ -758,6 +765,15 @@ export function AutoProcessSearchModal({
                 />
                 <Lock className="h-3.5 w-3.5 text-amber-700" />
                 Incluir 100% dos processos (Públicos + Sigilosos / Segredo de Justiça)
+              </label>
+              <label className="flex items-center gap-1.5 font-semibold text-red-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deepSearch}
+                  onChange={(e) => setDeepSearch(e.target.checked)}
+                  className="h-4 w-4 accent-red-600"
+                />
+                Pesquisa Profunda (20 págs + Nome + DataJud 93)
               </label>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button

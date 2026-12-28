@@ -216,6 +216,8 @@ export function DashboardClient() {
 
   const [autoSearchOpen, setAutoSearchOpen] = useState(false);
   const [tokenA3Process, setTokenA3Process] = useState<ApiProcessRecord | null>(null);
+  const [antiCienciaOn, setAntiCienciaOn] = useState(true);
+  const [deepSearchTrigger, setDeepSearchTrigger] = useState(0);
 
   const [globalSearch, setGlobalSearch] = useState("");
   const [selectedSystem, setSelectedSystem] = useState<JudicialSystem | "ALL">("ALL");
@@ -737,13 +739,38 @@ export function DashboardClient() {
             <Plus className="h-4 w-4" />
           </button>
 
-          <span
-            title="Trava Anti-Ciência ATIVA (READ_ONLY_SAFE_MODE = true)"
-            className="hidden items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 xl:inline-flex"
+          <button
+            type="button"
+            data-testid="anti-ciencia-toggle"
+            data-state={antiCienciaOn ? "on" : "off"}
+            onClick={() => {
+              const next = !antiCienciaOn;
+              setAntiCienciaOn(next);
+              if (!next) {
+                setDeepSearchTrigger((c) => c + 1);
+              }
+            }}
+            title={
+              antiCienciaOn
+                ? "Anti-Ciência ATIVA (Verde ON — somente leitura). Clique para alternar para OFF (Vermelho) e ativar Pesquisa Profunda."
+                : "Anti-Ciência DESATIVADA (Vermelho OFF — Pesquisa Profunda ativa). Clique para reativar a trava Verde ON."
+            }
+            className={`inline-flex h-8 items-center gap-1 rounded-md border px-2 text-[11px] font-bold transition-colors cursor-pointer sm:px-2.5 ${
+              antiCienciaOn
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : "border-red-600 bg-red-600 text-white hover:bg-red-700 shadow-xs"
+            }`}
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Anti-Ciência ON
-          </span>
+            {antiCienciaOn ? (
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="hidden sm:inline">
+              {antiCienciaOn ? "Anti-Ciência ON" : "Anti-Ciência OFF"}
+            </span>
+            <span className="sm:hidden">{antiCienciaOn ? "ON" : "OFF"}</span>
+          </button>
 
           <button
             type="button"
@@ -881,6 +908,40 @@ export function DashboardClient() {
         {/* CONTEÚDO PRINCIPAL (com folga inferior no celular para a Bottom Navigation Bar) */}
         <main className="min-w-0 flex-1 overflow-x-hidden px-3 pt-4 pb-24 sm:p-6 md:pb-10 lg:p-8">
           <div className="mx-auto max-w-6xl space-y-5">
+            {!antiCienciaOn && (
+              <div
+                data-testid="anti-ciencia-off-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-xs text-red-900 shadow-2xs"
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 shrink-0 text-red-600" />
+                  <span>
+                    <strong>Modo Anti-Ciência OFF (Pesquisa Profunda Ativa):</strong> varredura
+                    ampliada (20 páginas DJEN + nome do advogado + enriquecimento DataJud 93
+                    tribunais). Atenção: abrir intimações diretamente no tribunal pode registrar
+                    ciência de prazo.
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {activeNav !== "processos" && (
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("processos")}
+                      className="rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-700 cursor-pointer"
+                    >
+                      Ver Pesquisa Profunda
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAntiCienciaOn(true)}
+                    className="rounded-md border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    Reativar Verde ON
+                  </button>
+                </div>
+              </div>
+            )}
             <PwaInstallBanner viewport={viewport} />
             {/* 1. PÁGINA INICIAL */}
             {activeNav === "inicio" && (
@@ -1337,6 +1398,8 @@ export function DashboardClient() {
                   oabNumber={profile.oabNumber}
                   oabUf={profile.oabUf}
                   lawyerName={activeLawyerDisplayName}
+                  antiCienciaOn={antiCienciaOn}
+                  deepSearchTrigger={deepSearchTrigger}
                   onSelectProcess={(proc) => setSelectedProcessId(proc.id)}
                   onProcessCreated={(proc) => setProcesses((prev) => [proc, ...prev])}
                   onProcessUpdated={(updated) =>
@@ -1809,6 +1872,8 @@ export function DashboardClient() {
         open={autoSearchOpen}
         initialOabNumber={profile.oabNumber}
         initialUf={profile.oabUf}
+        initialLawyerName={activeLawyerDisplayName}
+        defaultDeepSearch={!antiCienciaOn}
         existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
         onClose={() => setAutoSearchOpen(false)}
         onImportProcesses={handleImportAutoSearchHits}

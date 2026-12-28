@@ -41,6 +41,10 @@ export const autoProcessSearchInputSchema = z.object({
   includeConfidential: z.boolean().default(true),
   /** Quantidade máxima de páginas DJEN (100 itens/página) para listar 100% dos processos */
   maxPages: z.number().int().min(1).max(20).default(10),
+  /** Modo Pesquisa Profunda: varre 20 páginas DJEN + busca complementar por nome do advogado + enriquecimento DataJud */
+  deepSearch: z.boolean().default(false),
+  /** Nome completo do advogado para varredura complementar na Pesquisa Profunda */
+  lawyerName: z.string().trim().max(150).optional(),
   /** Token opcional da API Jusbrasil / Digesto */
   jusbrasilApiToken: z.string().trim().max(512).optional(),
   /** Chave opcional da API BuscaProcessos (@buscaprocessos/sdk) */
@@ -129,6 +133,12 @@ export interface AutoProcessSearchResponse {
     publicCount: number;
     confidentialCount: number;
     authenticatedSourceActive: boolean;
+  };
+  deepSearchActive: boolean;
+  deepStats?: {
+    djenByOabCount: number;
+    djenByNameCount: number;
+    datajudEnrichedCount: number;
   };
   hits: UnifiedProcessSearchHit[];
   totalUniqueProcesses: number;
@@ -652,6 +662,12 @@ export async function runAutomaticProcessSearch(
     totalRawRecords: 0,
     hasMorePages: false,
   };
+  const deepSearchActive = Boolean(input.deepSearch);
+  const deepStats = {
+    djenByOabCount: 0,
+    djenByNameCount: 0,
+    datajudEnrichedCount: 0,
+  };
   let authenticatedSourceActive = false;
 
   const targetCourt = input.courtAcronym
@@ -821,7 +837,13 @@ export async function runAutomaticProcessSearch(
     ).trim();
     const runBuscaProcessos = Boolean(effectiveBpKey && cleanOab.length > 0);
 
-    const [oabRes, jbRes, pjeSsoRes, bpRes] = await Promise.all([
+    const effectiveMaxPages = deepSearchActive ? 20 : input.maxPages;
+    const cleanLawyerName = (input.lawyerName || "").trim();
+    const runDjenByName = Boolean(
+      deepSearchActive && runDjen && cleanLawyerName.length >= 6 && !/^Advogado\(a\)/i.test(cleanLawyerName)
+    );
+
+    const [oabRes, oabByNameRes, jbRes, pjeSsoRes, bpRes] = await Promise.all([
       runDjen
         ? searchProcessesByOab({
             oabNumber: cleanOab,
@@ -829,7 +851,18 @@ export async function runAutomaticProcessSearch(
             scope: input.courtScope === "UF_PRIORITY" ? "UF_PRIORITY" : "ALL_BRAZIL",
             branch: "ALL",
             system: input.systemFilter,
-            maxPages: input.maxPages,
+            maxPages: effectiveMaxPages,
+          })
+        : Promise.resolve(null),
+      runDjenByName
+        ? searchProcessesByOab({
+            oabNumber: cleanOab,
+            uf: resolvedUf,
+            scope: "ALL_BRAZIL",
+            branch: "ALL",
+            system: input.systemFilter,
+            lawyerNameFilter: cleanLawyerName,
+            maxPages: 10,
           })
         : Promise.resolve(null),
       runJusbrasil
@@ -863,6 +896,55 @@ export async function runAutomaticProcessSearch(
           )
         : Promise.resolve(null),
     ]);
+
+    if (oabByNameRes && oabByNameRes.hits.length > 0) {
+      deepStats.djenByNameCount = oabByNameRes.hits.length;
+      systemStatuses.push({
+        id: "DJEN_DEEP_NAME",
+        label: "Pesquisa Profunda DJEN (Nome do Advogado)",
+        status: "LIVE_OK",
+        hitsCount: oabByNameRes.hits.length,
+        latencyMs: 0,
+        message: `${oabByNameRes.hits.length} processo(s) complementares localizados pelo nome "${cleanLawyerName}".`,
+      });
+      for (const h of oabByNameRes.hits) {
+        if (
+          targetCourt &&
+          (input.mode === "BY_COURT" || input.courtScope === "SINGLE_COURT") &&
+          h.courtAcronym.toUpperCase() !== targetCourt.acronym.toUpperCase()
+        ) {
+          continue;
+        }
+        const portal = resolveCourtPortalAccess({
+          cnjNumber: h.cnjNumber,
+          courtAcronym: h.courtAcronym,
+          system: h.system,
+          proceduralClass: h.proceduralClass,
+        });
+        mergeHit(hitsMap, {
+          id: `deep-name-${h.id}`,
+          cnjNumber: h.cnjNumber,
+          checkDigitValid: h.checkDigitValid,
+          courtAcronym: h.courtAcronym,
+          courtName: h.courtName,
+          uf: h.uf,
+          system: h.system,
+          countingRegime: h.countingRegime,
+          courtUnit: h.courtUnit,
+          proceduralClass: h.proceduralClass,
+          subject: h.communicationType || "Pesquisa Profunda DJEN (Nome)",
+          partiesSummary: h.partiesSummary,
+          filedOrPublishedAt: h.filedOrPublishedAt,
+          excerpt: h.excerpt,
+          visibility: detectVisibilityFromText(`${h.excerpt} ${h.proceduralClass}`),
+          sources: ["PESQUISA_PROFUNDA", "DJEN_CNJ", h.system],
+          tokenA3LoginUrl: portal.tokenA3LoginUrl,
+          publicConsultationUrl: portal.publicConsultationUrl,
+          jusbrasilProcessUrl: portal.jusbrasilProcessUrl,
+          sourceUrl: h.sourceUrl || portal.publicConsultationUrl,
+        });
+      }
+    }
 
     if (bpRes) {
       systemStatuses.push({
@@ -937,6 +1019,7 @@ export async function runAutomaticProcessSearch(
           (h) => h.courtAcronym.toUpperCase() === targetCourt.acronym.toUpperCase()
         );
       }
+      deepStats.djenByOabCount = filteredHits.length;
 
       systemStatuses.push({
         id: "DJEN_CNJ",
@@ -1091,6 +1174,37 @@ export async function runAutomaticProcessSearch(
       "Use a opção 'Pelo número CNJ' ou valide o PJeOffice Pro para acesso direto ao painel do advogado.",
   });
 
+  // Pesquisa Profunda: enriquece em paralelo até 6 processos no DataJud CNJ (93 aliases)
+  if (deepSearchActive && hitsMap.size > 0) {
+    const sampleToEnrich = Array.from(hitsMap.values()).slice(0, 6);
+    const enrichedResults = await Promise.allSettled(
+      sampleToEnrich.map(async (item) => {
+        const court = findCourtByAcronym(item.courtAcronym) ?? null;
+        return queryDataJudByCnj(item.cnjNumber, court);
+      })
+    );
+    for (const settled of enrichedResults) {
+      if (settled.status === "fulfilled" && settled.value.hit) {
+        deepStats.datajudEnrichedCount += 1;
+        mergeHit(hitsMap, {
+          ...settled.value.hit,
+          sources: Array.from(new Set([...settled.value.hit.sources, "PESQUISA_PROFUNDA"])),
+        });
+      }
+    }
+    systemStatuses.push({
+      id: "DATAJUD_DEEP_ENRICH",
+      label: "Pesquisa Profunda DataJud CNJ (93 Aliases)",
+      status: deepStats.datajudEnrichedCount > 0 ? "LIVE_OK" : "EMPTY",
+      hitsCount: deepStats.datajudEnrichedCount,
+      latencyMs: 0,
+      message:
+        deepStats.datajudEnrichedCount > 0
+          ? `${deepStats.datajudEnrichedCount} processo(s) enriquecido(s) com metadados TPU e andamentos do DataJud CNJ.`
+          : "Varredura profunda DataJud concluída.",
+    });
+  }
+
   const hits = Array.from(hitsMap.values()).sort((a, b) =>
     b.filedOrPublishedAt.localeCompare(a.filedOrPublishedAt)
   );
@@ -1187,6 +1301,8 @@ export async function runAutomaticProcessSearch(
       confidentialCount,
       authenticatedSourceActive,
     },
+    deepSearchActive,
+    deepStats: deepSearchActive ? deepStats : undefined,
     hits,
     totalUniqueProcesses: hits.length,
     notice:

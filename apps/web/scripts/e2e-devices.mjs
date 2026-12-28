@@ -157,7 +157,23 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("topbar-report-btn").click();
     await page.getByRole("dialog").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar" }).click();
-    console.log(`  ✓ Teste 1 (Login limpo + Integração OAB [${displayedName}] + Sem dados demo + Relatório A4) PASSOU`);
+
+    // Valida botão Anti-Ciência: inicia Verde ON -> clique muda para Vermelho OFF (Pesquisa Profunda) -> clique volta Verde ON
+    const antiToggle = page.getByTestId("anti-ciencia-toggle");
+    await antiToggle.waitFor({ state: "visible" });
+    if ((await antiToggle.getAttribute("data-state")) !== "on") {
+      throw new Error("Botão Anti-Ciência deve iniciar em estado ON (verde)!");
+    }
+    await antiToggle.click();
+    if ((await antiToggle.getAttribute("data-state")) !== "off") {
+      throw new Error("Botão Anti-Ciência não mudou para OFF (vermelho) após clique!");
+    }
+    await page.getByTestId("anti-ciencia-off-banner").waitFor({ state: "visible" });
+    await antiToggle.click();
+    if ((await antiToggle.getAttribute("data-state")) !== "on") {
+      throw new Error("Botão Anti-Ciência não retornou para ON (verde) após segundo clique!");
+    }
+    console.log(`  ✓ Teste 1 (Login limpo + Integração OAB [${displayedName}] + Anti-Ciência ON/OFF + Relatório A4) PASSOU`);
 
     // ---------------------------------------------------------
     // TESTE 2: Documentos (Contratos + Modelos p/ Clientes + Upload c/ "Do que se trata" + Isolamento por OAB)
