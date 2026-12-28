@@ -213,14 +213,16 @@ async function runTestsForDevice(browser, device) {
     // ---------------------------------------------------------
     await clickNav(page, "processos", device);
 
-    // 3A. Busca Automática Multi-Sistemas (3 passos Em lote pela OAB)
+    // 3A. Busca Automática Multi-Sistemas (3 passos Em lote pela OAB + 100% visíveis + Restrições/Sigilosos)
     await page.getByTestId("btn-auto-search").click();
+    await page.getByTestId("auto-include-confidential").waitFor({ state: "visible" });
     await page.getByTestId("auto-oab-input").fill("148359");
     await page.getByTestId("auto-uf-select").selectOption("MG");
     await page.getByTestId("auto-step1-next").click();
     await page.getByTestId("auto-step2-next").click();
     await page.getByTestId("auto-search-execute-btn").click();
-    await page.getByText(/processo\(s\) encontrado\(s\)/i).waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByText(/processo\(s\) encontrado\(s\)/i).waitFor({ state: "visible", timeout: 25_000 });
+    await page.getByTestId("auto-search-restrictions").waitFor({ state: "visible" });
     await page.getByRole("button", { name: "Fechar busca automática" }).click();
 
     // 3B. Acesso ao processo via site com Token A3 + Arquivar PDF baixado do tribunal

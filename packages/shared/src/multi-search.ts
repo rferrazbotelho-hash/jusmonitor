@@ -28,19 +28,41 @@ export const autoProcessSearchInputSchema = z.object({
   cnjNumber: z.string().trim().max(40).optional(),
   /** Modo Seleção de tribunal / órgão (ou filtro do Passo 2 do lote OAB) */
   courtAcronym: z.string().trim().max(20).optional(),
-  /** Escopo no modo lote OAB */
-  courtScope: z.enum(["UF_PRIORITY", "ALL_BRAZIL", "SINGLE_COURT"]).default("UF_PRIORITY"),
+  /** Escopo no modo lote OAB — padrão ALL_BRAZIL para não ocultar nenhum tribunal */
+  courtScope: z.enum(["UF_PRIORITY", "ALL_BRAZIL", "SINGLE_COURT"]).default("ALL_BRAZIL"),
   /** Sistema judicial específico ou ALL */
   systemFilter: z.union([z.literal("ALL"), z.enum(JUDICIAL_SYSTEMS)]).default("ALL"),
   /** Tipo de pesquisa (Passo 3 da imagem) */
   researchType: z
     .enum(["ALL_SYSTEMS", "DJEN_DATAJUD", "JUSBRASIL_ONLY", "COURT_PORTAL_A3"])
     .default("ALL_SYSTEMS"),
+  /** Incluir busca autenticada de processos sigilosos / segredo de justiça */
+  includeConfidential: z.boolean().default(true),
+  /** Quantidade máxima de páginas DJEN (100 itens/página) para listar 100% dos processos */
+  maxPages: z.number().int().min(1).max(20).default(10),
   /** Token opcional da API Jusbrasil / Digesto */
   jusbrasilApiToken: z.string().trim().max(512).optional(),
+  /** URL oficial do tribunal PJe (.jus.br) para consulta autenticada (públicos + sigilosos) */
+  pjeApiBaseUrl: z.string().trim().max(260).optional(),
+  /** Bearer Token SSO PJe (sessão do advogado) — nunca persistido em disco/logs */
+  pjeBearerToken: z.string().trim().max(4096).optional(),
 });
 
-export type AutoProcessSearchInput = z.infer<typeof autoProcessSearchInputSchema>;
+export type AutoProcessSearchInput = z.input<typeof autoProcessSearchInputSchema>;
+
+export type ProcessVisibilityLevel = "PUBLIC" | "CONFIDENTIAL" | "RESTRICTED_A3";
+
+export interface SearchRestrictionInfo {
+  code:
+    | "CONFIDENTIAL_REQUIRES_A3_OR_SSO"
+    | "DJEN_PAGINATION_MORE_PAGES"
+    | "NON_DJEN_COURTS_NEED_A3"
+    | "JUSBRASIL_TOKEN_OPTIONAL";
+  severity: "WARNING" | "INFO";
+  title: string;
+  description: string;
+  resolutionAction: string;
+}
 
 export interface SourceSystemExecutionStatus {
   id: string;
@@ -66,6 +88,7 @@ export interface UnifiedProcessSearchHit {
   partiesSummary: string;
   filedOrPublishedAt: string;
   excerpt: string;
+  visibility: ProcessVisibilityLevel;
   sources: string[];
   tokenA3LoginUrl: string;
   publicConsultationUrl: string;
@@ -81,9 +104,207 @@ export interface AutoProcessSearchResponse {
   coveredCourtsCount: number;
   coveredCourts: Pick<BrazilianCourt, "acronym" | "name" | "uf" | "primarySystem" | "officialDomain">[];
   systemStatuses: SourceSystemExecutionStatus[];
+  restrictions: SearchRestrictionInfo[];
+  pagination: {
+    pagesFetched: number;
+    totalPagesAvailable: number;
+    totalRawRecords: number;
+    hasMorePages: boolean;
+  };
+  confidentialCoverage: {
+    publicCount: number;
+    confidentialCount: number;
+    authenticatedSourceActive: boolean;
+  };
   hits: UnifiedProcessSearchHit[];
   totalUniqueProcesses: number;
   notice: string;
+}
+
+function detectVisibilityFromText(
+  text: string,
+  explicitSecrecyLevel?: number | boolean
+): ProcessVisibilityLevel {
+  if (explicitSecrecyLevel === true || (typeof explicitSecrecyLevel === "number" && explicitSecrecyLevel > 0)) {
+    return "CONFIDENTIAL";
+  }
+  if (/segredo de justi[çc]a|sigiloso|sigilo absoluto|sigilo externo|acesso restrito/i.test(text)) {
+    return "CONFIDENTIAL";
+  }
+  return "PUBLIC";
+}
+
+function isOfficialJusBrUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" && parsed.hostname.toLowerCase().endsWith(".jus.br");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Consulta autenticada no padrão oficial da API PJe (/pje-legacy/api/v1/processos)
+ * usando Bearer Token SSO do advogado (nunca salvo em disco/logs).
+ * Retorna 100% dos processos vinculados ao advogado, incluindo SIGILOSOS / SEGREDO DE JUSTIÇA,
+ * estritamente em modo somente leitura (GET).
+ */
+async function queryAuthenticatedPjeApi(params: {
+  baseUrl: string;
+  bearerToken: string;
+  oabNumber?: string;
+  uf?: string;
+  cnjNumber?: string;
+}): Promise<{
+  status: SourceSystemExecutionStatus;
+  hits: UnifiedProcessSearchHit[];
+}> {
+  const started = Date.now();
+  const cleanBase = params.baseUrl.replace(/\/+$/, "");
+
+  if (!isOfficialJusBrUrl(cleanBase)) {
+    return {
+      status: {
+        id: "PJE_SSO_CONFIDENTIAL",
+        label: "API PJe Autenticada (Públicos + Sigilosos)",
+        status: "UNAVAILABLE",
+        hitsCount: 0,
+        latencyMs: Date.now() - started,
+        message: "URL rejeitada por segurança: apenas domínios oficiais HTTPS *.jus.br são aceitos.",
+      },
+      hits: [],
+    };
+  }
+
+  const qs = new URLSearchParams({ page: "1", size: "100" });
+  if (params.cnjNumber) {
+    qs.set("numeroProcesso", params.cnjNumber.replace(/\D/g, ""));
+  } else if (params.oabNumber) {
+    qs.set("numeroOab", normalizeOabNumber(params.oabNumber));
+    if (params.uf) qs.set("ufOab", params.uf);
+  }
+  const endpoint = `${cleanBase}/pje-legacy/api/v1/processos?${qs.toString()}`;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${params.bearerToken}`,
+      },
+      signal: AbortSignal.timeout(9_500),
+    });
+
+    if (!res.ok) {
+      return {
+        status: {
+          id: "PJE_SSO_CONFIDENTIAL",
+          label: "API PJe Autenticada (Públicos + Sigilosos)",
+          status: res.status === 401 || res.status === 403 ? "NEEDS_TOKEN" : "UNAVAILABLE",
+          hitsCount: 0,
+          latencyMs: Date.now() - started,
+          message:
+            res.status === 401 || res.status === 403
+              ? `Sessão SSO PJe expirada ou não autorizada (HTTP ${res.status}). Renove o token ou use o Token A3 via PJeOffice Pro.`
+              : `API PJe autenticada retornou HTTP ${res.status}.`,
+        },
+        hits: [],
+      };
+    }
+
+    const payload = (await res.json()) as {
+      content?: Array<Record<string, unknown>>;
+      items?: Array<Record<string, unknown>>;
+      data?: Array<Record<string, unknown>>;
+    };
+    const rows = Array.isArray(payload.content)
+      ? payload.content
+      : Array.isArray(payload.items)
+        ? payload.items
+        : Array.isArray(payload.data)
+          ? payload.data
+          : [];
+
+    const hits: UnifiedProcessSearchHit[] = [];
+    for (const row of rows) {
+      const rawCnj = String(
+        row.numeroProcesso ?? row.numero_processo ?? row.cnj ?? ""
+      ).trim();
+      const parsed = parseCnjNumber(rawCnj);
+      const cnjFormatted = parsed?.formatted || rawCnj;
+      if (!cnjFormatted) continue;
+
+      const court = parsed?.court ?? null;
+      const portal = resolveCourtPortalAccess({
+        cnjNumber: cnjFormatted,
+        courtAcronym: court?.acronym,
+        system: court?.primarySystem || "PJE",
+      });
+      const secrecyRaw =
+        (row.segredoJustica as boolean | undefined) ??
+        (row.nivelSigilo as number | undefined) ??
+        (row.sigiloso as boolean | undefined);
+      const visibility = detectVisibilityFromText(
+        `${String(row.classeJudicial ?? "")} ${String(row.assunto ?? "")}`,
+        secrecyRaw
+      );
+
+      hits.push({
+        id: `pje-sso-${cnjFormatted}`,
+        cnjNumber: cnjFormatted,
+        checkDigitValid: parsed?.checkDigitValid ?? false,
+        courtAcronym: portal.courtAcronym,
+        courtName: portal.courtName,
+        uf: court?.uf || params.uf || "BR",
+        system: "PJE",
+        countingRegime: court?.defaultCountingRegime || "CPC_BUSINESS_DAYS",
+        courtUnit: String(row.orgaoJulgador ?? `Órgão Julgador — ${portal.courtAcronym}`),
+        proceduralClass: String(row.classeJudicial ?? "Processo Judicial PJe"),
+        subject: String(
+          row.assunto ?? (visibility === "CONFIDENTIAL" ? "Segredo de Justiça (Autenticado)" : "Autos PJe")
+        ),
+        partiesSummary: String(row.partes ?? `Autos ${cnjFormatted}`),
+        filedOrPublishedAt: String(row.dataUltimaMovimentacao ?? new Date().toISOString()).slice(0, 10),
+        excerpt:
+          visibility === "CONFIDENTIAL"
+            ? "Processo em SEGREDO DE JUSTIÇA retornado via sessão autenticada PJe SSO (somente leitura)."
+            : "Processo retornado diretamente via API PJe autenticada do tribunal (somente leitura).",
+        visibility,
+        sources: ["PJE_API_AUTENTICADA", "PJE"],
+        tokenA3LoginUrl: portal.tokenA3LoginUrl,
+        publicConsultationUrl: portal.publicConsultationUrl,
+        jusbrasilProcessUrl: portal.jusbrasilProcessUrl,
+        sourceUrl: portal.tokenA3LoginUrl,
+      });
+    }
+
+    return {
+      status: {
+        id: "PJE_SSO_CONFIDENTIAL",
+        label: "API PJe Autenticada (Públicos + Sigilosos)",
+        status: hits.length > 0 ? "LIVE_OK" : "EMPTY",
+        hitsCount: hits.length,
+        latencyMs: Date.now() - started,
+        message:
+          hits.length > 0
+            ? `${hits.length} processo(s) retornado(s) via API PJe autenticada (incluindo sigilosos).`
+            : "Sessão PJe autenticada respondeu com 0 processos para este filtro.",
+      },
+      hits,
+    };
+  } catch {
+    return {
+      status: {
+        id: "PJE_SSO_CONFIDENTIAL",
+        label: "API PJe Autenticada (Públicos + Sigilosos)",
+        status: "UNAVAILABLE",
+        hitsCount: 0,
+        latencyMs: Date.now() - started,
+        message: "Não foi possível conectar ao endpoint autenticado PJe (timeout/firewall do tribunal).",
+      },
+      hits: [],
+    };
+  }
 }
 
 async function queryDataJudByCnj(
@@ -200,6 +421,7 @@ async function queryDataJudByCnj(
       excerpt: latestMov?.nome
         ? `Última movimentação DataJud (${latestMov.dataHora?.slice(0, 10) ?? ""}): ${latestMov.nome}`
         : `Processo localizado na Base Nacional DataJud (${court.acronym}) — ${(src.movimentos ?? []).length} movimentação(ões).`,
+      visibility: detectVisibilityFromText(`${src.classe?.nome ?? ""} ${latestMov?.nome ?? ""}`),
       sources: ["DATAJUD_CNJ", court.primarySystem],
       tokenA3LoginUrl: portal.tokenA3LoginUrl,
       publicConsultationUrl: portal.publicConsultationUrl,
@@ -339,6 +561,7 @@ async function queryDjenByCnj(cnjFormatted: string): Promise<{
         excerpt:
           (item.texto || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 280) ||
           "Comunicação pública localizada no DJEN/CNJ.",
+        visibility: detectVisibilityFromText(item.texto || ""),
         sources: ["DJEN_CNJ", portal.system],
         tokenA3LoginUrl: portal.tokenA3LoginUrl,
         publicConsultationUrl: portal.publicConsultationUrl,
@@ -377,10 +600,17 @@ function mergeHit(
       : existing.partiesSummary;
   const betterExcerpt =
     incoming.excerpt.length > existing.excerpt.length ? incoming.excerpt : existing.excerpt;
+  const mergedVisibility: ProcessVisibilityLevel =
+    existing.visibility === "CONFIDENTIAL" || incoming.visibility === "CONFIDENTIAL"
+      ? "CONFIDENTIAL"
+      : existing.visibility === "RESTRICTED_A3" || incoming.visibility === "RESTRICTED_A3"
+        ? "RESTRICTED_A3"
+        : "PUBLIC";
   map.set(incoming.cnjNumber, {
     ...existing,
     partiesSummary: betterParties,
     excerpt: betterExcerpt,
+    visibility: mergedVisibility,
     sources: mergedSources,
     filedOrPublishedAt:
       incoming.filedOrPublishedAt > existing.filedOrPublishedAt
@@ -401,6 +631,14 @@ export async function runAutomaticProcessSearch(
   const searchedAt = new Date().toISOString();
   const hitsMap = new Map<string, UnifiedProcessSearchHit>();
   const systemStatuses: SourceSystemExecutionStatus[] = [];
+  const restrictions: SearchRestrictionInfo[] = [];
+  let pagination = {
+    pagesFetched: 0,
+    totalPagesAvailable: 0,
+    totalRawRecords: 0,
+    hasMorePages: false,
+  };
+  let authenticatedSourceActive = false;
 
   const targetCourt = input.courtAcronym
     ? findCourtByAcronym(input.courtAcronym) ?? null
@@ -500,6 +738,7 @@ export async function runAutomaticProcessSearch(
           partiesSummary: h.partiesSummary,
           filedOrPublishedAt: h.lastMovementAt,
           excerpt: h.lastMovementSummary,
+          visibility: detectVisibilityFromText(h.lastMovementSummary),
           sources: ["JUSBRASIL", h.system],
           tokenA3LoginUrl: portal.tokenA3LoginUrl,
           publicConsultationUrl: portal.publicConsultationUrl,
@@ -531,7 +770,8 @@ export async function runAutomaticProcessSearch(
         partiesSummary: `Autos ${cnjFormatted}`,
         filedOrPublishedAt: searchedAt.slice(0, 10),
         excerpt:
-          "CNJ válido identificado no catálogo nacional dos 93 tribunais. Utilize o botão 'Acessar com Token A3' para abrir os autos oficiais e baixar documentos.",
+          "CNJ válido identificado no catálogo nacional dos 93 tribunais (possível segredo de justiça ou fora do DJEN público). Importe na carteira e utilize 'Token A3 / PJeOffice Pro' para acesso integral.",
+        visibility: "RESTRICTED_A3",
         sources: [detectedCourt.primarySystem, "CATALOGO_93_TRIBUNAIS"],
         tokenA3LoginUrl: portal.tokenA3LoginUrl,
         publicConsultationUrl: portal.publicConsultationUrl,
@@ -556,14 +796,19 @@ export async function runAutomaticProcessSearch(
       cleanOab.length > 0;
 
     const djenStarted = Date.now();
-    const [oabRes, jbRes] = await Promise.all([
+    const runPjeSso = Boolean(
+      input.includeConfidential && input.pjeApiBaseUrl?.trim() && input.pjeBearerToken?.trim()
+    );
+
+    const [oabRes, jbRes, pjeSsoRes] = await Promise.all([
       runDjen
         ? searchProcessesByOab({
             oabNumber: cleanOab,
             uf: resolvedUf,
-            scope: input.courtScope === "ALL_BRAZIL" ? "ALL_BRAZIL" : "UF_PRIORITY",
+            scope: input.courtScope === "UF_PRIORITY" ? "UF_PRIORITY" : "ALL_BRAZIL",
             branch: "ALL",
             system: input.systemFilter,
+            maxPages: input.maxPages,
           })
         : Promise.resolve(null),
       runJusbrasil
@@ -577,9 +822,34 @@ export async function runAutomaticProcessSearch(
             options?.serverJusbrasilToken
           )
         : Promise.resolve(null),
+      runPjeSso
+        ? queryAuthenticatedPjeApi({
+            baseUrl: input.pjeApiBaseUrl!,
+            bearerToken: input.pjeBearerToken!,
+            oabNumber: cleanOab,
+            uf: resolvedUf,
+          })
+        : Promise.resolve(null),
     ]);
 
+    if (pjeSsoRes) {
+      systemStatuses.push(pjeSsoRes.status);
+      if (pjeSsoRes.status.status === "LIVE_OK") {
+        authenticatedSourceActive = true;
+      }
+      for (const h of pjeSsoRes.hits) {
+        mergeHit(hitsMap, h);
+      }
+    }
+
     if (oabRes) {
+      pagination = {
+        pagesFetched: oabRes.pagesFetched,
+        totalPagesAvailable: oabRes.totalPagesAvailable,
+        totalRawRecords: oabRes.djenTotalCount,
+        hasMorePages: oabRes.hasMorePages,
+      };
+
       let filteredHits = oabRes.hits;
       if (targetCourt && (input.mode === "BY_COURT" || input.courtScope === "SINGLE_COURT")) {
         filteredHits = filteredHits.filter(
@@ -589,7 +859,7 @@ export async function runAutomaticProcessSearch(
 
       systemStatuses.push({
         id: "DJEN_CNJ",
-        label: "CNJ DJEN / Comunica PJe (Multi-Tribunais)",
+        label: "CNJ DJEN / Comunica PJe (Multi-Página 100%)",
         status:
           oabRes.djenStatus === "LIVE_OK"
             ? filteredHits.length > 0
@@ -602,7 +872,7 @@ export async function runAutomaticProcessSearch(
         latencyMs: Date.now() - djenStarted,
         message:
           filteredHits.length > 0
-            ? `${filteredHits.length} processo(s) único(s) retornado(s) ao vivo do DJEN/CNJ.`
+            ? `${filteredHits.length} processo(s) único(s) em ${oabRes.pagesFetched}/${oabRes.totalPagesAvailable} página(s) (${oabRes.djenTotalCount} registros) no DJEN/CNJ.`
             : oabRes.notice,
       });
 
@@ -628,6 +898,7 @@ export async function runAutomaticProcessSearch(
           partiesSummary: h.partiesSummary,
           filedOrPublishedAt: h.filedOrPublishedAt,
           excerpt: h.excerpt,
+          visibility: detectVisibilityFromText(`${h.excerpt} ${h.proceduralClass}`),
           sources: ["DJEN_CNJ", h.system],
           tokenA3LoginUrl: portal.tokenA3LoginUrl,
           publicConsultationUrl: portal.publicConsultationUrl,
@@ -682,6 +953,7 @@ export async function runAutomaticProcessSearch(
           partiesSummary: h.partiesSummary,
           filedOrPublishedAt: h.lastMovementAt,
           excerpt: h.lastMovementSummary,
+          visibility: detectVisibilityFromText(h.lastMovementSummary),
           sources: ["JUSBRASIL", h.system],
           tokenA3LoginUrl: portal.tokenA3LoginUrl,
           publicConsultationUrl: portal.publicConsultationUrl,
@@ -695,16 +967,54 @@ export async function runAutomaticProcessSearch(
   // Sempre informa status dos conectores autenticados locais (Token A3 / PJe / eproc / e-SAJ / JPE / SEEU / PROJUDI)
   systemStatuses.push({
     id: "LOCAL_AGENT_A3",
-    label: "PJe · JPE · eproc · SEEU · e-SAJ · PROJUDI (Token A3)",
-    status: "NEEDS_LOCAL_AGENT",
+    label: "PJe · JPE · eproc · SEEU · e-SAJ · PROJUDI (Token A3 / Sigilosos)",
+    status: authenticatedSourceActive ? "LIVE_OK" : "NEEDS_LOCAL_AGENT",
     hitsCount: 0,
     latencyMs: 0,
-    message: `Pronto para acesso direto autenticado com Token A3 em ${coveredCourts.length} tribunal(is) (Trava Anti-Ciência ativa).`,
+    message: authenticatedSourceActive
+      ? "Sessão autenticada ativa: processos públicos e sigilosos liberados em modo somente leitura."
+      : `Pronto para acesso autenticado com Token A3 / PJeOffice Pro (processos sigilosos + públicos) em ${coveredCourts.length} tribunal(is).`,
+  });
+
+  // Relatório transparente de restrições reais da pesquisa
+  if (!authenticatedSourceActive) {
+    restrictions.push({
+      code: "CONFIDENTIAL_REQUIRES_A3_OR_SSO",
+      severity: "WARNING",
+      title: "Restrição Legal: Processos Sigilosos / Segredo de Justiça (Art. 189 CPC · Res. CNJ 121/2010)",
+      description:
+        "As bases públicas sem autenticação (DJEN/CNJ, DataJud Pública e Jusbrasil) são legalmente impedidas de retornar processos em segredo de justiça ou sigilo. Todos os processos públicos encontrados estão listados abaixo.",
+      resolutionAction:
+        "Para buscar 100% dos processos (incluindo sigilosos), conecte seu Token A3 via PJeOffice Pro (JusMonitor Desktop .exe) ou informe o Bearer Token SSO PJe no painel de Acesso Autenticado abaixo — sempre com Trava Anti-Ciência ativa.",
+    });
+  }
+
+  if (pagination.hasMorePages) {
+    restrictions.push({
+      code: "DJEN_PAGINATION_MORE_PAGES",
+      severity: "INFO",
+      title: `Mais páginas disponíveis no DJEN/CNJ (${pagination.pagesFetched} de ${pagination.totalPagesAvailable} páginas carregadas)`,
+      description: `Foram carregados ${pagination.pagesFetched * 100} de ${pagination.totalRawRecords} registros públicos disponíveis para esta OAB.`,
+      resolutionAction:
+        "Clique em 'Carregar 100% das páginas' para ampliar a varredura até 2.000 registros do DJEN.",
+    });
+  }
+
+  restrictions.push({
+    code: "NON_DJEN_COURTS_NEED_A3",
+    severity: "INFO",
+    title: "Processos sem publicação recente no DJEN ou em sistemas legados",
+    description:
+      "Processos protocolados recentemente sem publicação no Diário Nacional (DJEN) podem ser localizados diretamente pelo número CNJ (DataJud 93 tribunais) ou via sessão autenticada Token A3 no tribunal.",
+    resolutionAction:
+      "Use a opção 'Pelo número CNJ' ou valide o PJeOffice Pro para acesso direto ao painel do advogado.",
   });
 
   const hits = Array.from(hitsMap.values()).sort((a, b) =>
     b.filedOrPublishedAt.localeCompare(a.filedOrPublishedAt)
   );
+  const confidentialCount = hits.filter((h) => h.visibility !== "PUBLIC").length;
+  const publicCount = hits.length - confidentialCount;
 
   return {
     mode: input.mode,
@@ -720,11 +1030,18 @@ export async function runAutomaticProcessSearch(
       officialDomain: c.officialDomain,
     })),
     systemStatuses,
+    restrictions,
+    pagination,
+    confidentialCoverage: {
+      publicCount,
+      confidentialCount,
+      authenticatedSourceActive,
+    },
     hits,
     totalUniqueProcesses: hits.length,
     notice:
       hits.length > 0
-        ? `Busca automática concluída: ${hits.length} processo(s) único(s) consolidado(s) e prontos para importar na listagem.`
-        : "Busca concluída em todos os sistemas configurados. Você pode ajustar o tribunal/OAB ou abrir o portal do tribunal diretamente via Token A3.",
+        ? `Busca concluída: ${hits.length} processo(s) único(s) visíveis (${publicCount} público(s), ${confidentialCount} sigiloso(s)/restrito(s)) prontos para seleção e importação.`
+        : "Busca concluída em todos os sistemas configurados. Confira o painel de restrições ou conecte o Token A3 / PJeOffice Pro para listar processos sigilosos.",
   };
 }

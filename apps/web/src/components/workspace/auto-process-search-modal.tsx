@@ -16,6 +16,7 @@ import { jusApi, type ApiProcessRecord } from "@/lib/api-client";
 import { formatDateBr } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
+  AlertTriangle,
   Building2,
   Check,
   CheckCircle2,
@@ -23,10 +24,14 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Filter,
+  Info,
   KeyRound,
   Loader2,
+  Lock,
   Search,
   ShieldCheck,
+  Unlock,
   X,
 } from "lucide-react";
 
@@ -85,30 +90,70 @@ export function AutoProcessSearchModal({
   const [oabNumber, setOabNumber] = useState(initialOabNumber);
   const [uf, setUf] = useState<BrazilianUf>(initialUf || "MG");
 
-  // Passo 2: Seleção do tribunal
+  // Passo 2: Seleção do tribunal (padrão ALL_BRAZIL para mostrar 100% dos processos)
   const [courtScope, setCourtScope] = useState<"UF_PRIORITY" | "ALL_BRAZIL" | "SINGLE_COURT">(
-    "UF_PRIORITY"
+    "ALL_BRAZIL"
   );
   const [courtAcronym, setCourtAcronym] = useState<string>("TJMG");
   const [systemFilter, setSystemFilter] = useState<JudicialSystem | "ALL">("ALL");
 
-  // Passo 3: Tipo de pesquisa
+  // Passo 3: Tipo de pesquisa + Sigilosos (Token A3 / SSO PJe)
   const [researchType, setResearchType] = useState<
     "ALL_SYSTEMS" | "DJEN_DATAJUD" | "JUSBRASIL_ONLY" | "COURT_PORTAL_A3"
   >("ALL_SYSTEMS");
+  const [includeConfidential, setIncludeConfidential] = useState(true);
+  const [showConfidentialAuth, setShowConfidentialAuth] = useState(false);
+  const [pjeApiBaseUrl, setPjeApiBaseUrl] = useState("");
+  const [pjeBearerToken, setPjeBearerToken] = useState("");
+  const [a3CheckLoading, setA3CheckLoading] = useState(false);
+  const [a3CheckResult, setA3CheckResult] = useState<{
+    authenticatedReady: boolean;
+    pjeOfficeRunning: boolean;
+    validCertificatesCount: number;
+    notice: string;
+  } | null>(null);
 
   // Modo CNJ
   const [cnjInput, setCnjInput] = useState("");
 
-  // Estado de execução e resultados
+  // Estado de execução e resultados (filtros internos para 100% visibilidade)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AutoProcessSearchResponse | null>(null);
   const [selectedCnjs, setSelectedCnjs] = useState<Set<string>>(new Set());
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+  const [resultFilterQuery, setResultFilterQuery] = useState("");
+  const [resultFilterTab, setResultFilterTab] = useState<
+    "ALL" | "NEW" | "EXISTING" | "PUBLIC" | "CONFIDENTIAL"
+  >("ALL");
 
   const existingSet = useMemo(() => new Set(existingCnjNumbers), [existingCnjNumbers]);
   const parsedCnj = useMemo(() => parseCnjNumber(cnjInput), [cnjInput]);
+
+  const resultStats = useMemo(() => {
+    const hits = result?.hits ?? [];
+    const newCount = hits.filter((h) => !existingSet.has(h.cnjNumber)).length;
+    const existingCount = hits.length - newCount;
+    const confidentialCount = hits.filter((h) => h.visibility !== "PUBLIC").length;
+    const publicCount = hits.length - confidentialCount;
+    return { total: hits.length, newCount, existingCount, publicCount, confidentialCount };
+  }, [result, existingSet]);
+
+  const visibleHits = useMemo(() => {
+    const hits = result?.hits ?? [];
+    const q = resultFilterQuery.trim().toLowerCase();
+    return hits.filter((h) => {
+      if (resultFilterTab === "NEW" && existingSet.has(h.cnjNumber)) return false;
+      if (resultFilterTab === "EXISTING" && !existingSet.has(h.cnjNumber)) return false;
+      if (resultFilterTab === "PUBLIC" && h.visibility !== "PUBLIC") return false;
+      if (resultFilterTab === "CONFIDENTIAL" && h.visibility === "PUBLIC") return false;
+      if (q) {
+        const hay = `${h.cnjNumber} ${h.partiesSummary} ${h.courtAcronym} ${h.courtName} ${h.proceduralClass} ${h.courtUnit} ${h.excerpt}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [result, resultFilterQuery, resultFilterTab, existingSet]);
 
   if (!open) return null;
 
@@ -116,7 +161,17 @@ export function AutoProcessSearchModal({
     (c) => c.uf === uf || c.uf === "BR"
   );
 
-  const handleRunSearch = async () => {
+  const handleCheckA3Confidential = async () => {
+    setA3CheckLoading(true);
+    try {
+      const check = await jusApi.checkConfidentialA3Access();
+      setA3CheckResult(check);
+    } finally {
+      setA3CheckLoading(false);
+    }
+  };
+
+  const handleRunSearch = async (maxPagesOverride?: number) => {
     setError(null);
     setImportFeedback(null);
 
@@ -144,9 +199,15 @@ export function AutoProcessSearchModal({
         courtScope: mode === "BY_COURT" ? "SINGLE_COURT" : courtScope,
         systemFilter,
         researchType,
+        includeConfidential,
+        maxPages: maxPagesOverride ?? 10,
+        pjeApiBaseUrl: pjeApiBaseUrl.trim() || undefined,
+        pjeBearerToken: pjeBearerToken.trim() || undefined,
       });
       setResult(response);
-      // Pré-seleciona automaticamente processos novos (ainda não presentes na carteira)
+      setResultFilterQuery("");
+      setResultFilterTab("ALL");
+      // Pré-seleciona automaticamente todos os processos novos (ainda não presentes na carteira)
       const freshCnjs = new Set(
         response.hits
           .filter((h) => !existingSet.has(h.cnjNumber))
@@ -684,12 +745,96 @@ export function AutoProcessSearchModal({
             </div>
           )}
 
+          {/* Integração 100% Processos Sigilosos + Públicos (Token A3 / PJeOffice Pro / SSO PJe) */}
+          <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 text-xs space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 font-semibold text-amber-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="auto-include-confidential"
+                  checked={includeConfidential}
+                  onChange={(e) => setIncludeConfidential(e.target.checked)}
+                  className="h-4 w-4 accent-amber-600"
+                />
+                <Lock className="h-3.5 w-3.5 text-amber-700" />
+                Incluir 100% dos processos (Públicos + Sigilosos / Segredo de Justiça)
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="auto-validate-a3-btn"
+                  disabled={a3CheckLoading}
+                  onClick={() => void handleCheckA3Confidential()}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  {a3CheckLoading ? "Validando A3..." : "Validar Token A3 / PJeOffice"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="auto-toggle-pje-sso"
+                  onClick={() => setShowConfidentialAuth((v) => !v)}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  {showConfidentialAuth ? "Ocultar SSO PJe" : "Sessão API PJe (SSO)"}
+                </button>
+              </div>
+            </div>
+
+            {a3CheckResult && (
+              <div
+                data-testid="auto-a3-status-banner"
+                className={`rounded-lg border p-2 text-[11px] ${
+                  a3CheckResult.authenticatedReady
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : "border-amber-200 bg-white text-amber-900"
+                }`}
+              >
+                <strong>
+                  {a3CheckResult.authenticatedReady
+                    ? "Token A3 + PJeOffice Pro ATIVOS:"
+                    : "Status Token A3 / PJeOffice:"}
+                </strong>{" "}
+                {a3CheckResult.notice}
+              </div>
+            )}
+
+            {showConfidentialAuth && (
+              <div className="grid grid-cols-1 gap-2 rounded-lg border border-amber-200 bg-white p-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    URL Oficial do Tribunal PJe (*.jus.br)
+                  </label>
+                  <input
+                    type="url"
+                    value={pjeApiBaseUrl}
+                    onChange={(e) => setPjeApiBaseUrl(e.target.value)}
+                    placeholder="https://pje.tjmg.jus.br"
+                    className="h-9 w-full rounded-lg border border-slate-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    Bearer Token SSO PJe (apenas em memória — nunca salvo)
+                  </label>
+                  <input
+                    type="password"
+                    value={pjeBearerToken}
+                    onChange={(e) => setPjeBearerToken(e.target.value)}
+                    placeholder="Cole o token SSO da sua sessão PJe"
+                    className="h-9 w-full rounded-lg border border-slate-300 px-2.5 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Botão Executar Busca Multi-Sistemas */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
             <div className="flex items-center gap-2 text-[11px] text-slate-600">
               <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
-                <strong>Modo Somente Leitura (Anti-Ciência ON):</strong> consulta simultânea sem disparar ciência de prazos.
+                <strong>Modo Somente Leitura (Anti-Ciência ON):</strong> varredura multi-página sem disparar ciência de prazos.
               </span>
             </div>
             <button
@@ -707,7 +852,7 @@ export function AutoProcessSearchModal({
               ) : (
                 <>
                   <Search className="h-4 w-4" />
-                  Buscar Processos Agora
+                  Buscar Todos os Processos
                 </>
               )}
             </button>
@@ -730,7 +875,7 @@ export function AutoProcessSearchModal({
           )}
 
           {/* =============================================================== */}
-          {/* RESULTADOS CONSOLIDADOS MULTI-SISTEMAS                          */}
+          {/* RESULTADOS CONSOLIDADOS MULTI-SISTEMAS (100% VISÍVEIS)          */}
           {/* =============================================================== */}
           {result && (
             <div className="space-y-4">
@@ -770,68 +915,199 @@ export function AutoProcessSearchModal({
                 ))}
               </div>
 
-              {/* Barra de importação em lote */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-800">
-                  {result.totalUniqueProcesses} processo(s) encontrado(s) · Cobertura:{" "}
-                  <span className="text-[#0077cc]">{result.coveredCourtsCount} tribunal(is)</span>
+              {/* Relatório Transparente de Restrições da Pesquisa (Sigilosos / Paginação / Fora do DJEN) */}
+              {result.restrictions && result.restrictions.length > 0 && (
+                <div
+                  data-testid="auto-search-restrictions"
+                  className="space-y-2 rounded-xl border border-amber-200/90 bg-amber-50/40 p-3.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                      <AlertTriangle className="h-4 w-4 text-amber-600" />
+                      Transparência de Cobertura &amp; Restrições da Pesquisa
+                    </div>
+                    {result.pagination?.hasMorePages && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void handleRunSearch(20)}
+                        className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700 cursor-pointer"
+                      >
+                        Carregar 100% das páginas (até 2.000 registros)
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {result.restrictions.map((r) => (
+                      <div
+                        key={r.code}
+                        className="rounded-lg border border-amber-200/70 bg-white p-2.5 text-[11px]"
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                          {r.severity === "WARNING" ? (
+                            <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                          ) : (
+                            <Info className="h-3.5 w-3.5 text-[#0088e8] shrink-0" />
+                          )}
+                          {r.title}
+                        </div>
+                        <p className="mt-0.5 text-slate-600">{r.description}</p>
+                        <p className="mt-0.5 font-medium text-[#0077cc]">{r.resolutionAction}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
+              )}
+
+              {/* Barra de filtro e importação em lote (100% dos processos visíveis e selecionáveis) */}
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-800">
+                    {result.totalUniqueProcesses} processo(s) encontrado(s) · Cobertura:{" "}
+                    <span className="text-[#0077cc]">{result.coveredCourtsCount} tribunal(is)</span>
+                    {result.pagination?.totalPagesAvailable > 0 && (
+                      <span className="ml-1.5 font-normal text-slate-500">
+                        ({result.pagination.pagesFetched}/{result.pagination.totalPagesAvailable} pág. DJEN)
+                      </span>
+                    )}
+                  </div>
+                  {result.hits.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedCnjs(
+                            new Set(
+                              result.hits
+                                .filter((h) => !existingSet.has(h.cnjNumber))
+                                .map((h) => h.cnjNumber)
+                            )
+                          )
+                        }
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Selecionar novos ({resultStats.newCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedCnjs(new Set(visibleHits.map((h) => h.cnjNumber)))
+                        }
+                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Selecionar todos ({visibleHits.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCnjs(new Set())}
+                        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="auto-import-selected-btn"
+                        disabled={selectedCnjs.size === 0}
+                        onClick={() => void handleImportSelected()}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Importar ({selectedCnjs.size}) para Listagem
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 {result.hits.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedCnjs(new Set(result.hits.map((h) => h.cnjNumber)))
-                      }
-                      className="rounded-md border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      Selecionar todos
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="auto-import-selected-btn"
-                      disabled={selectedCnjs.size === 0}
-                      onClick={() => void handleImportSelected()}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Importar ({selectedCnjs.size}) para Listagem
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+                    <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                      {(
+                        [
+                          { id: "ALL", label: `Todos (${resultStats.total})` },
+                          { id: "NEW", label: `Novos (${resultStats.newCount})` },
+                          { id: "EXISTING", label: `Já importados (${resultStats.existingCount})` },
+                          { id: "PUBLIC", label: `Públicos (${resultStats.publicCount})` },
+                          { id: "CONFIDENTIAL", label: `Sigilosos (${resultStats.confidentialCount})` },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setResultFilterTab(tab.id)}
+                          className={`rounded-md px-2 py-1 font-medium cursor-pointer ${
+                            resultFilterTab === tab.id
+                              ? "bg-[#0088e8] text-white"
+                              : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative min-w-[200px] flex-1 max-w-xs">
+                      <Filter className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        data-testid="auto-results-filter-input"
+                        value={resultFilterQuery}
+                        onChange={(e) => setResultFilterQuery(e.target.value)}
+                        placeholder="Filtrar nos resultados..."
+                        className="h-8 w-full rounded-md border border-slate-300 bg-white pl-8 pr-2.5 text-xs focus:border-[#0088e8] focus:outline-none"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Lista de processos encontrados */}
-              {result.hits.length === 0 ? (
+              {/* Lista de TODOS os processos encontrados (visíveis para seleção) */}
+              {visibleHits.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
                   <Building2 className="mx-auto mb-2 h-6 w-6 text-slate-400" />
-                  {result.notice}
+                  {result.hits.length > 0
+                    ? "Nenhum processo corresponde ao filtro aplicado acima."
+                    : result.notice}
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {result.hits.map((hit) => {
+                <div data-testid="auto-search-results-list" className="space-y-2">
+                  {visibleHits.map((hit) => {
                     const alreadyInList = existingSet.has(hit.cnjNumber);
                     const isChecked = selectedCnjs.has(hit.cnjNumber);
+                    const isConfidential = hit.visibility !== "PUBLIC";
                     return (
                       <div
                         key={hit.id}
-                        className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs hover:border-sky-300"
+                        className={`rounded-xl border p-3.5 text-xs hover:border-sky-300 ${
+                          isConfidential
+                            ? "border-amber-200 bg-amber-50/25"
+                            : "border-slate-200 bg-white"
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <label className="flex cursor-pointer items-start gap-2.5">
+                          <label className="flex cursor-pointer items-start gap-2.5 min-w-0 flex-1">
                             <input
                               type="checkbox"
                               checked={isChecked}
                               onChange={() => toggleSelect(hit.cnjNumber)}
-                              className="mt-1 h-4 w-4 accent-[#0088e8]"
+                              className="mt-1 h-4 w-4 shrink-0 accent-[#0088e8]"
                             />
-                            <div>
+                            <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono font-bold text-slate-950">
                                   {hit.cnjNumber}
                                 </span>
                                 <Badge variant="default">{hit.courtAcronym}</Badge>
                                 <Badge variant="info">{hit.system}</Badge>
+                                {isConfidential ? (
+                                  <Badge variant="warning">
+                                    <Lock className="h-3 w-3" />
+                                    Sigiloso / Segredo
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline">
+                                    <Unlock className="h-3 w-3 text-emerald-600" />
+                                    Público
+                                  </Badge>
+                                )}
                                 {hit.sources.map((src) => (
                                   <span
                                     key={src}

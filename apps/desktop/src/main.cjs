@@ -275,6 +275,57 @@ function startEmbeddedLocalAgent() {
       return;
     }
 
+    if (req.url === "/agent/search/authenticated" && req.method === "POST") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+        if (body.length > 65536) req.destroy();
+      });
+      req.on("end", () => {
+        void (async () => {
+          try {
+            const parsed = JSON.parse(body || "{}");
+            const validation = await validatePjeOfficeDesktop();
+            const portalUrl = String(parsed.portalUrl || "").trim();
+            let openedPortal = false;
+            if (portalUrl && parsed.openPortal === true) {
+              if (!isOfficialBrazilianCourtUrl(portalUrl)) {
+                res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+                res.end(
+                  JSON.stringify({
+                    error: "BLOCKED_HOST",
+                    message: "Somente portais oficiais HTTPS (.jus.br / .gov.br) são permitidos.",
+                  })
+                );
+                return;
+              }
+              shell.openExternal(portalUrl);
+              openedPortal = true;
+            }
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(
+              JSON.stringify({
+                authenticatedReady: validation.readyForTokenA3,
+                pjeOfficeRunning: validation.pjeOfficeRunning,
+                validCertificatesCount: validation.validCertificatesCount,
+                certificates: validation.certificates,
+                openedPortal,
+                readOnlySafeMode: READ_ONLY_SAFE_MODE,
+                pinPersisted: false,
+                notice: validation.readyForTokenA3
+                  ? `Token A3 + PJeOffice Pro prontos para consulta de 100% dos processos (públicos e sigilosos) em modo Anti-Ciência.`
+                  : validation.notice,
+              })
+            );
+          } catch {
+            res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ error: "INVALID_JSON" }));
+          }
+        })();
+      });
+      return;
+    }
+
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("JusMonitor Desktop Local Agent — READ_ONLY_SAFE_MODE = true");
   });

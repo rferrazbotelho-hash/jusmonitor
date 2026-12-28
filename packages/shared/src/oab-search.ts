@@ -29,6 +29,9 @@ export interface OabSearchResponse {
   searchedAt: string;
   djenStatus: "LIVE_OK" | "LIVE_EMPTY" | "UNAVAILABLE";
   djenTotalCount: number;
+  pagesFetched: number;
+  totalPagesAvailable: number;
+  hasMorePages: boolean;
   notice: string;
   coveredCourtsCount: number;
   coveredCourts: BrazilianCourt[];
@@ -91,36 +94,122 @@ export async function searchProcessesByOab(
   const coveredAcronyms = new Set(coveredCourts.map((c) => c.acronym.toUpperCase()));
 
   // 2. Consulta API Pública Oficial do CNJ — DJEN / Comunica PJe (somente leitura)
-  const params = new URLSearchParams({
-    numeroOab: normalizedOab,
-    ufOab: input.uf,
-    itensPorPagina: "50",
-    pagina: "1",
-  });
-  if (input.dateFrom) {
-    params.set("dataDisponibilizacaoInicio", input.dateFrom);
-  }
-  if (input.dateTo) {
-    params.set("dataDisponibilizacaoFim", input.dateTo);
-  }
-  if (input.lawyerNameFilter && input.lawyerNameFilter.trim().length >= 3) {
-    params.set("nomeAdvogado", input.lawyerNameFilter.trim());
-  }
+  // Paginação automática multi-página (100 itens/página) para trazer 100% dos processos disponíveis!
+  const ITEMS_PER_PAGE = 100;
+  const maxPages = Math.min(Math.max(input.maxPages ?? 10, 1), 20);
 
-  const djenUrl = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
+  const buildPageUrl = (page: number) => {
+    const params = new URLSearchParams({
+      numeroOab: normalizedOab,
+      ufOab: input.uf,
+      itensPorPagina: String(ITEMS_PER_PAGE),
+      pagina: String(page),
+    });
+    if (input.dateFrom) {
+      params.set("dataDisponibilizacaoInicio", input.dateFrom);
+    }
+    if (input.dateTo) {
+      params.set("dataDisponibilizacaoFim", input.dateTo);
+    }
+    if (input.lawyerNameFilter && input.lawyerNameFilter.trim().length >= 3) {
+      params.set("nomeAdvogado", input.lawyerNameFilter.trim());
+    }
+    return `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
+  };
+
   const hitsByCnj = new Map<string, OabProcessHit>();
   let djenStatus: "LIVE_OK" | "LIVE_EMPTY" | "UNAVAILABLE" = "LIVE_EMPTY";
   let djenTotalCount = 0;
+  let pagesFetched = 0;
+  let totalPagesAvailable = 0;
   let notice = "";
 
-  try {
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-    };
-    if (typeof window === "undefined") {
-      headers["User-Agent"] = "JusMonitor-ReadOnly-OABSearch/1.0";
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (typeof window === "undefined") {
+    headers["User-Agent"] = "JusMonitor-ReadOnly-OABSearch/1.10";
+  }
+
+  const ingestItems = (items: ComunicaPjeItem[]) => {
+    for (const item of items) {
+      const rawCnj = item.numeroprocessocommascara || item.numero_processo || "";
+      const parsed = parseCnjNumber(rawCnj);
+      const cnjFormatted = parsed?.formatted || rawCnj.trim();
+      if (!cnjFormatted) continue;
+
+      const court =
+        parsed?.court ||
+        (item.siglaTribunal ? findCourtByAcronym(item.siglaTribunal) : undefined) ||
+        null;
+
+      const courtAcronym = court?.acronym || item.siglaTribunal || "CNJ";
+
+      // Respeita filtro explícito de ramo/sistema/UF apenas quando solicitado
+      if (
+        (input.branch !== "ALL" || input.system !== "ALL" || input.scope === "UF_PRIORITY") &&
+        court &&
+        !coveredAcronyms.has(court.acronym.toUpperCase())
+      ) {
+        continue;
+      }
+
+      const partiesList = (item.destinatarios ?? [])
+        .map((d) => (d.polo ? `${d.nome ?? ""} (${d.polo})` : d.nome ?? ""))
+        .filter(Boolean);
+
+      const lawyersList = (item.destinatarioadvogados ?? [])
+        .map((da) => {
+          const adv = da.advogado;
+          if (!adv?.nome) return null;
+          return adv.numero_oab
+            ? `${adv.nome} (OAB/${adv.uf_oab ?? input.uf} ${adv.numero_oab})`
+            : adv.nome;
+        })
+        .filter((v): v is string => Boolean(v));
+
+      const cleanExcerpt = stripHtmlTags(item.texto || "").slice(0, 360);
+      const dateStr =
+        item.data_disponibilizacao ||
+        item.datadisponibilizacao ||
+        searchedAt.slice(0, 10);
+
+      const existing = hitsByCnj.get(cnjFormatted);
+      if (!existing || dateStr > existing.filedOrPublishedAt) {
+        hitsByCnj.set(cnjFormatted, {
+          id: `djen-${item.id ?? cnjFormatted}`,
+          cnjNumber: cnjFormatted,
+          checkDigitValid: parsed?.checkDigitValid ?? false,
+          courtAcronym,
+          courtName: court?.name || `Tribunal ${courtAcronym}`,
+          uf: court?.uf || input.uf,
+          system: court?.primarySystem || "PJE",
+          countingRegime: court?.defaultCountingRegime || "CPC_BUSINESS_DAYS",
+          courtUnit: item.nomeOrgao || "Órgão Julgador (DJEN/CNJ)",
+          proceduralClass: item.nomeClasse || "Processo Judicial",
+          communicationType: item.tipoComunicacao || "Comunicação Pública DJEN",
+          filedOrPublishedAt: dateStr,
+          partiesSummary:
+            partiesList.length > 0
+              ? partiesList.slice(0, 4).join(" × ")
+              : "Partes constantes nos autos públicos",
+          lawyers: lawyersList,
+          excerpt:
+            cleanExcerpt ||
+            "Movimentação/protocolo registrado no Diário de Justiça Eletrônico Nacional (CNJ).",
+          source: "DJEN_CNJ_LIVE",
+          sourceUrl:
+            item.link ||
+            (court
+              ? `https://${court.officialDomain}/`
+              : "https://comunica.pje.jus.br/"),
+        });
+      }
     }
-    const res = await fetch(djenUrl, {
+  };
+
+  try {
+    const res = await fetch(buildPageUrl(1), {
       method: "GET",
       headers,
       signal: AbortSignal.timeout(9_000),
@@ -133,88 +222,45 @@ export async function searchProcessesByOab(
       };
       const items = Array.isArray(payload.items) ? payload.items : [];
       djenTotalCount = typeof payload.count === "number" ? payload.count : items.length;
+      pagesFetched = 1;
+      totalPagesAvailable = Math.max(1, Math.ceil(djenTotalCount / ITEMS_PER_PAGE));
+      ingestItems(items);
 
-      for (const item of items) {
-        const rawCnj = item.numeroprocessocommascara || item.numero_processo || "";
-        const parsed = parseCnjNumber(rawCnj);
-        const cnjFormatted = parsed?.formatted || rawCnj.trim();
-        if (!cnjFormatted) continue;
+      // Busca automática das páginas adicionais (em lotes de 4 paralelos) para listar TODOS os processos
+      const pagesToFetch = Math.min(totalPagesAvailable, maxPages);
+      if (pagesToFetch > 1 && items.length > 0) {
+        const remainingPages: number[] = [];
+        for (let p = 2; p <= pagesToFetch; p++) remainingPages.push(p);
 
-        const court =
-          parsed?.court ||
-          (item.siglaTribunal ? findCourtByAcronym(item.siglaTribunal) : undefined) ||
-          null;
-
-        const courtAcronym = court?.acronym || item.siglaTribunal || "CNJ";
-
-        // Respeita filtro de ramo/sistema/escopo quando aplicável
-        if (
-          (input.branch !== "ALL" || input.system !== "ALL" || input.scope === "UF_PRIORITY") &&
-          court &&
-          !coveredAcronyms.has(court.acronym.toUpperCase())
-        ) {
-          continue;
-        }
-
-        const partiesList = (item.destinatarios ?? [])
-          .map((d) => (d.polo ? `${d.nome ?? ""} (${d.polo})` : d.nome ?? ""))
-          .filter(Boolean);
-
-        const lawyersList = (item.destinatarioadvogados ?? [])
-          .map((da) => {
-            const adv = da.advogado;
-            if (!adv?.nome) return null;
-            return adv.numero_oab
-              ? `${adv.nome} (OAB/${adv.uf_oab ?? input.uf} ${adv.numero_oab})`
-              : adv.nome;
-          })
-          .filter((v): v is string => Boolean(v));
-
-        const cleanExcerpt = stripHtmlTags(item.texto || "").slice(0, 360);
-        const dateStr =
-          item.data_disponibilizacao ||
-          item.datadisponibilizacao ||
-          searchedAt.slice(0, 10);
-
-        const existing = hitsByCnj.get(cnjFormatted);
-        if (!existing || dateStr > existing.filedOrPublishedAt) {
-          hitsByCnj.set(cnjFormatted, {
-            id: `djen-${item.id ?? cnjFormatted}`,
-            cnjNumber: cnjFormatted,
-            checkDigitValid: parsed?.checkDigitValid ?? false,
-            courtAcronym,
-            courtName: court?.name || `Tribunal ${courtAcronym}`,
-            uf: court?.uf || input.uf,
-            system: court?.primarySystem || "PJE",
-            countingRegime: court?.defaultCountingRegime || "CPC_BUSINESS_DAYS",
-            courtUnit: item.nomeOrgao || "Órgão Julgador (DJEN/CNJ)",
-            proceduralClass: item.nomeClasse || "Processo Judicial",
-            communicationType: item.tipoComunicacao || "Comunicação Pública DJEN",
-            filedOrPublishedAt: dateStr,
-            partiesSummary:
-              partiesList.length > 0
-                ? partiesList.slice(0, 4).join(" × ")
-                : "Partes constantes nos autos públicos",
-            lawyers: lawyersList,
-            excerpt:
-              cleanExcerpt ||
-              "Movimentação/protocolo registrado no Diário de Justiça Eletrônico Nacional (CNJ).",
-            source: "DJEN_CNJ_LIVE",
-            sourceUrl:
-              item.link ||
-              (court
-                ? `https://${court.officialDomain}/`
-                : "https://comunica.pje.jus.br/"),
-          });
+        for (let i = 0; i < remainingPages.length; i += 4) {
+          const batch = remainingPages.slice(i, i + 4);
+          const batchResults = await Promise.allSettled(
+            batch.map(async (pageNum) => {
+              const r = await fetch(buildPageUrl(pageNum), {
+                method: "GET",
+                headers,
+                signal: AbortSignal.timeout(8_000),
+              });
+              if (!r.ok) return [] as ComunicaPjeItem[];
+              const pData = (await r.json()) as { items?: ComunicaPjeItem[] };
+              return Array.isArray(pData.items) ? pData.items : [];
+            })
+          );
+          for (const settled of batchResults) {
+            if (settled.status === "fulfilled" && settled.value.length > 0) {
+              pagesFetched += 1;
+              ingestItems(settled.value);
+            }
+          }
         }
       }
 
       if (hitsByCnj.size > 0) {
         djenStatus = "LIVE_OK";
-        notice = `Encontrados ${hitsByCnj.size} processo(s) único(s) (${djenTotalCount} registros) na API Pública DJEN/CNJ para OAB/${input.uf} ${normalizedOab} — modo somente leitura (sem ciência).`;
+        notice = `Encontrados ${hitsByCnj.size} processo(s) único(s) em ${pagesFetched}/${totalPagesAvailable} página(s) (${djenTotalCount} registros públicos) no DJEN/CNJ para OAB/${input.uf} ${normalizedOab} — modo somente leitura (sem ciência).`;
       } else {
         djenStatus = "LIVE_EMPTY";
-        notice = `Consulta ao vivo no DJEN/CNJ concluída para OAB/${input.uf} ${normalizedOab}: nenhum registro público encontrado com os filtros atuais. Para processos em segredo de justiça ou fora do DJEN, use o Agente Local com Token A3.`;
+        notice = `Consulta ao vivo no DJEN/CNJ concluída para OAB/${input.uf} ${normalizedOab}: nenhum registro público encontrado com os filtros atuais. Para processos em segredo de justiça ou fora do DJEN, utilize a autenticação Token A3 / PJeOffice Pro.`;
       }
     } else {
       djenStatus = "UNAVAILABLE";
@@ -243,6 +289,9 @@ export async function searchProcessesByOab(
     searchedAt,
     djenStatus,
     djenTotalCount,
+    pagesFetched,
+    totalPagesAvailable,
+    hasMorePages: totalPagesAvailable > pagesFetched,
     notice,
     coveredCourtsCount: coveredCourts.length,
     coveredCourts,

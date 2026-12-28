@@ -278,6 +278,7 @@ export const oabSearchInputSchema = z.object({
   lawyerNameFilter: z.string().max(150).optional(),
   dateFrom: isoDateSchema.optional(),
   dateTo: isoDateSchema.optional(),
+  maxPages: z.number().int().min(1).max(20).optional(),
 });
 export type OabSearchInput = z.infer<typeof oabSearchInputSchema>;
 

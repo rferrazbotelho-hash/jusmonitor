@@ -738,4 +738,43 @@ export const jusApi = {
     });
     return (await res.json()) as { launched: boolean; message: string };
   },
+
+  async checkConfidentialA3Access(params?: {
+    portalUrl?: string;
+    openPortal?: boolean;
+  }): Promise<{
+    authenticatedReady: boolean;
+    pjeOfficeRunning: boolean;
+    validCertificatesCount: number;
+    openedPortal: boolean;
+    notice: string;
+  }> {
+    try {
+      const res = await fetch("http://127.0.0.1:43110/agent/search/authenticated", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params ?? {}),
+        signal: AbortSignal.timeout(3500),
+      });
+      if (res.ok) {
+        return (await res.json()) as {
+          authenticatedReady: boolean;
+          pjeOfficeRunning: boolean;
+          validCertificatesCount: number;
+          openedPortal: boolean;
+          notice: string;
+        };
+      }
+    } catch {
+      // Fallback para validação via heartbeat do PJeOffice Pro no navegador
+    }
+    const fallback = await this.validatePjeOfficePro();
+    return {
+      authenticatedReady: fallback.readyForTokenA3,
+      pjeOfficeRunning: fallback.pjeOfficeRunning,
+      validCertificatesCount: fallback.validCertificatesCount,
+      openedPortal: false,
+      notice: fallback.notice,
+    };
+  },
 };
