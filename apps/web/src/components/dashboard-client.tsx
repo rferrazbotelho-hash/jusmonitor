@@ -51,6 +51,7 @@ import { DocumentsHub } from "@/components/workspace/documents-hub";
 import { AutoProcessSearchModal } from "@/components/workspace/auto-process-search-modal";
 import { TokenA3Modal } from "@/components/workspace/token-a3-modal";
 import { JusbrasilPanel } from "@/components/workspace/jusbrasil-panel";
+import { PjeApiStandardPanel } from "@/components/workspace/pje-api-standard-panel";
 import { MasterUsersPanel } from "@/components/workspace/master-users-panel";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
 import { ProcessDetailView } from "@/components/workspace/process-detail-view";
@@ -166,7 +167,7 @@ export function DashboardClient() {
   const [activeNav, setActiveNav] = useState<NavSection>("inicio");
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
   const [agendaSubTab, setAgendaSubTab] = useState<"compromissos" | "calculadora">("compromissos");
-  const [pubSubTab, setPubSubTab] = useState<"oab" | "jusbrasil" | "intimacoes">("oab");
+  const [pubSubTab, setPubSubTab] = useState<"oab" | "jusbrasil" | "pje-api" | "intimacoes">("oab");
 
   const [autoSearchOpen, setAutoSearchOpen] = useState(false);
   const [tokenA3Process, setTokenA3Process] = useState<ApiProcessRecord | null>(null);
@@ -1250,6 +1251,18 @@ export function DashboardClient() {
                     </button>
                     <button
                       type="button"
+                      data-testid="pub-subtab-pje-api"
+                      onClick={() => setPubSubTab("pje-api")}
+                      className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
+                        pubSubTab === "pje-api"
+                          ? "bg-white text-indigo-800 shadow-2xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      Padrão API PJe / SSO
+                    </button>
+                    <button
+                      type="button"
                       data-testid="pub-subtab-intimacoes"
                       onClick={() => setPubSubTab("intimacoes")}
                       className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
@@ -1278,6 +1291,11 @@ export function DashboardClient() {
                     existingProcesses={scopedProcesses}
                     onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
                     onOpenTokenA3={(proc) => setTokenA3Process(proc)}
+                  />
+                ) : pubSubTab === "pje-api" ? (
+                  <PjeApiStandardPanel
+                    initialOabNumber={profile.oabNumber}
+                    initialUf={profile.oabUf}
                   />
                 ) : (
                   <section className="space-y-4">

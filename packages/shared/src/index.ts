@@ -12,3 +12,4 @@ export * from "./court-portals.js";
 export * from "./jusbrasil-connector.js";
 export * from "./multi-search.js";
 export * from "./process-enrich.js";
+export * from "./pje-api-standard.js";

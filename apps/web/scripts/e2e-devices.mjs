@@ -242,11 +242,17 @@ async function runTestsForDevice(browser, device) {
     await page.getByText("Juntar contrato assinado E2E").waitFor({ state: "visible" });
     await page.getByTestId("process-detail-back").click();
 
-    // 3D. Integração Jusbrasil (Aba Publicações -> Jusbrasil)
+    // 3D. Integração Jusbrasil + Padrão API PJe / SSO / pje-exchange (Aba Publicações)
     await clickNav(page, "publicacoes", device);
     await page.getByTestId("pub-subtab-jusbrasil").click();
     await page.getByTestId("jusbrasil-search-submit").click();
     await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });
+
+    await page.getByTestId("pub-subtab-pje-api").click();
+    await page.getByTestId("pje-api-run-btn").click();
+    await page.getByTestId("pje-api-response").getByText(/"page-info"/).waitFor({ state: "visible" });
+    await page.getByTestId("pje-event-test-btn").click();
+    await page.getByTestId("pje-event-response").getByText(/"pje-exchange"/).waitFor({ state: "visible" });
 
     // 3E. Calculadora Determinística + Gestão de Usuários Master + Isolamento por Usuário + Desativação
     await clickNav(page, "agenda", device);
