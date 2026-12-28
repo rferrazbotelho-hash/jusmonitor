@@ -749,6 +749,30 @@ export const jusApi = {
     });
   },
 
+  async runMcpJuridicoBrasilTool(body: {
+    tool:
+      | "buscar_processo_por_numero"
+      | "listar_movimentacoes"
+      | "monitorar_processo"
+      | "resumir_andamento"
+      | "calcular_proximo_prazo"
+      | "listar_tribunais";
+    cnjNumber?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sinceDate?: string;
+    deadlineDays?: number;
+    regime?: CountingRegime;
+    uf?: string;
+    triggerDate?: string;
+    branchFilter?: string;
+  }): Promise<Record<string, unknown>> {
+    return fetchJson<Record<string, unknown>>("/api/mcp/juridico-brasil", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
   async launchPjeOfficeProLocal(): Promise<{ launched: boolean; message: string }> {
     const res = await fetch("http://127.0.0.1:43110/agent/pjeoffice/launch", {
       method: "POST",

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "juridico-brasil": {
+      "command": "python",
+      "args": ["-m", "mcp_juridico_brasil"],
+      "env": {
+        "DATAJUD_API_KEY": "TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw==",
+        "JURIDICO_LOG_LEVEL": "INFO",
+        "JURIDICO_HTTP_TIMEOUT": "30"
+      }
+    }
+  }
+}

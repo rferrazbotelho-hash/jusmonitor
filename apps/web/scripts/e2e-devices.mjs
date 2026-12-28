@@ -268,6 +268,10 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("buscaprocessos-panel").waitFor({ state: "visible" });
     await page.getByTestId("buscaprocessos-balance-btn").click();
     await page.getByTestId("buscaprocessos-notice").waitFor({ state: "visible" });
+    await page.getByTestId("pub-subtab-mcp-juridico").click();
+    await page.getByTestId("mcp-juridico-panel").waitFor({ state: "visible" });
+    await page.getByTestId("mcp-run-tool-btn").click();
+    await page.getByTestId("mcp-tool-result").waitFor({ state: "visible" });
     await page.getByTestId("pub-subtab-jusbrasil").click();
     await page.getByTestId("jusbrasil-search-submit").click();
     await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });
