@@ -305,8 +305,102 @@ export function ProcessesTableView({
         )}
       </div>
 
-      {/* Tabela Principal (Fiel à Imagem 4) */}
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+      {/* Lista Nativa Mobile em Cards (< 768px — enquadramento perfeito no celular, zero rolagem lateral) */}
+      <div className="space-y-3 md:hidden" data-testid="mobile-processes-cards">
+        {filtered.map((proc) => {
+          const linkedClient = clients.find((c) => c.id === proc.clientId);
+          return (
+            <div
+              key={`mob-${proc.id}`}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-2.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectProcess(proc)}
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <div className="text-sm font-bold text-slate-950 leading-snug break-words">
+                    {proc.partiesSummary}
+                  </div>
+                  <div className="mt-1 font-mono text-[11px] font-semibold text-[#0077cc] break-all">
+                    {proc.cnjNumber}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Favoritar processo"
+                  onClick={async () => {
+                    const updated = await jusApi.toggleProcessFavorite(proc.id);
+                    onProcessUpdated(updated);
+                  }}
+                  className="shrink-0 p-1 cursor-pointer"
+                >
+                  <Star
+                    className={`h-4 w-4 ${
+                      proc.favorite
+                        ? "fill-amber-400 text-amber-400"
+                        : "text-slate-300"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Badge variant="secondary">{proc.court}</Badge>
+                <Badge variant="info">{proc.system}</Badge>
+                <span className="text-slate-500">
+                  Últ. mov: <strong>{formatDateBr(proc.lastScannedAt)}</strong>
+                </span>
+              </div>
+
+              <div className="text-[11px] text-slate-600">
+                <div className="font-medium text-slate-800">{proc.proceduralClass}</div>
+                <div className="truncate text-slate-500">
+                  {linkedClient?.name || proc.courtUnit}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => onSelectProcess(proc)}
+                  className="flex h-9 items-center justify-center rounded-lg bg-[#0088e8] px-2 text-[11px] font-semibold text-white hover:bg-[#0077cc] cursor-pointer"
+                >
+                  Abrir
+                </button>
+                <button
+                  type="button"
+                  data-testid="row-token-a3-btn"
+                  onClick={() => onOpenTokenA3(proc)}
+                  className="flex h-9 items-center justify-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 text-[11px] font-semibold text-amber-900 cursor-pointer"
+                >
+                  <KeyRound className="h-3 w-3 shrink-0" />
+                  Token A3
+                </button>
+                <a
+                  href={buildJusbrasilProcessUrl(proc.cnjNumber)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-9 items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-900"
+                >
+                  Jusbrasil
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+              </div>
+            </div>
+          );
+        })}
+
+        {filtered.length === 0 && (
+          <div className="rounded-xl border border-slate-200 bg-white py-10 px-4 text-center text-xs text-slate-500">
+            Nenhum processo encontrado para os filtros aplicados.
+          </div>
+        )}
+      </div>
+
+      {/* Tabela Principal (Desktop e Tablet >= 768px) */}
+      <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs md:block">
         <table className="w-full min-w-[740px] text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">

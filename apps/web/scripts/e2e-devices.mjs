@@ -25,7 +25,9 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const DEVICES = [
   { name: "Desktop (1440x900)", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
   { name: "Tablet (768x1024)", viewport: { width: 768, height: 1024 }, isMobile: false, hasTouch: true },
-  { name: "Mobile (390x844)", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: "iPhone Pro Max (430x932)", viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true },
+  { name: "iPhone 14/15 (390x844)", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  { name: "Android Compacto (360x800)", viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true },
 ];
 
 async function waitForServer(url, timeoutMs = 30_000) {
@@ -142,6 +144,14 @@ async function runTestsForDevice(browser, device) {
     if (/Restaurar dados demo/i.test(homeText)) {
       throw new Error('Botão "Restaurar dados demo" ainda está visível na interface!');
     }
+    // Valida detecção automática de aparelho + barra inferior nativa em celulares (< 768px)
+    const detectedDeviceAttr = await page.evaluate(() => document.documentElement.dataset.device);
+    if (device.viewport.width < 375 && detectedDeviceAttr !== "phone-compact") {
+      throw new Error(`Esperado data-device=phone-compact, recebido ${detectedDeviceAttr}`);
+    }
+    if (device.viewport.width < 768) {
+      await page.getByTestId("mobile-bottom-nav").waitFor({ state: "visible" });
+    }
     await assertNoHorizontalOverflow(page, `${device.name} - Teste 1 Home`);
 
     await page.getByTestId("topbar-report-btn").click();
@@ -221,7 +231,7 @@ async function runTestsForDevice(browser, device) {
     await page.getByPlaceholder(/Juízo \/ Vara/i).fill("10ª Vara Cível SP");
     await page.getByRole("button", { name: /Salvar Processo Monitorado/i }).click();
 
-    await page.getByTestId("row-token-a3-btn").first().click();
+    await page.locator('[data-testid="row-token-a3-btn"] >> visible=true').first().click();
     await page.getByTestId("token-a3-open-portal-btn").waitFor({ state: "visible" });
     await page.getByTestId("token-a3-attach-file-input").setInputFiles({
       name: "autos-oficiais-tribunal-a3.pdf",
@@ -232,7 +242,7 @@ async function runTestsForDevice(browser, device) {
     await page.getByRole("button", { name: "Fechar modal Token A3" }).click();
 
     // 3C. Abrir detalhe do processo + Sincronização automática de Dados & Últimos Históricos + Atividade
-    await page.getByText("Empresa Teste SP × Banco Teste").first().click();
+    await page.locator('text=Empresa Teste SP × Banco Teste >> visible=true').first().click();
     await page.getByText("Dados do Processo").waitFor({ state: "visible" });
     await page.getByTestId("detail-sync-portals-btn").waitFor({ state: "visible" });
     await page.getByTestId("detail-enrichment-status").waitFor({ state: "visible", timeout: 20_000 });
@@ -349,7 +359,7 @@ async function main() {
       for (const device of DEVICES) {
         await runTestsForDevice(browser, device);
       }
-      console.log(`\n🎉 TODOS OS 9 TESTES E2E (LOGIN + OAB + DOCUMENTOS + 3 DISPOSITIVOS) PASSARAM 100%!`);
+      console.log(`\n🎉 TODOS OS ${DEVICES.length * 3} TESTES E2E (APP MOBILE + 3 CELULARES + TABLET + DESKTOP) PASSARAM 100%!`);
     } finally {
       await browser.close();
     }

@@ -7,6 +7,8 @@ import {
   type JudicialSystem,
   type UnifiedProcessSearchHit,
 } from "@jusmonitor/shared";
+import { useDeviceViewport } from "@/hooks/use-device-viewport";
+import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import { authService, type AuthSession } from "@/lib/auth-client";
 import { formatOabKey } from "@/lib/browser-workspace";
 import {
@@ -91,6 +93,7 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Users,
   Wand2,
@@ -133,6 +136,7 @@ const SYSTEM_BADGE_STYLES: Record<JudicialSystem, string> = {
 };
 
 export function DashboardClient() {
+  const viewport = useDeviceViewport();
   const [hydrated, setHydrated] = useState(false);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [oabModalOpen, setOabModalOpen] = useState(false);
@@ -221,6 +225,12 @@ export function DashboardClient() {
   useEffect(() => {
     const existingSession = authService.getSession();
     setSession(existingSession);
+    if (typeof window !== "undefined") {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam === "processos" || tabParam === "documentos" || tabParam === "publicacoes") {
+        setActiveNav(tabParam);
+      }
+    }
     void (async () => {
       if (existingSession) {
         await loadWorkspaceForSession(existingSession);
@@ -495,9 +505,9 @@ export function DashboardClient() {
   ];
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#f5f7fa] text-slate-900">
-      {/* TOP BAR */}
-      <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-5">
+    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-[#f5f7fa] text-slate-900">
+      {/* TOP BAR (com safe-area no topo para iPhone/Android) */}
+      <header className="no-print safe-pt sticky top-0 z-30 flex h-14 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 backdrop-blur-sm px-2.5 sm:gap-2 sm:px-5">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -632,7 +642,7 @@ export function DashboardClient() {
             data-testid="topbar-oab-btn"
             onClick={() => setOabModalOpen(true)}
             title="Trocar ou verificar Número da OAB e Estado"
-            className="inline-flex h-8 max-w-[260px] items-center gap-1.5 rounded-md border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-[#0077cc] hover:bg-sky-100 cursor-pointer"
+            className="inline-flex h-8 max-w-[140px] items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 text-[11px] font-semibold text-[#0077cc] hover:bg-sky-100 sm:max-w-[260px] sm:gap-1.5 sm:px-2.5 sm:text-xs cursor-pointer"
           >
             {profile.oabVerified ? (
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -641,10 +651,12 @@ export function DashboardClient() {
             )}
             <span className="truncate">
               {activeOabLabel
-                ? profile.oabVerified && profile.lawyerName
-                  ? `${profile.lawyerName.split(" ").slice(0, 2).join(" ")} · ${activeOabLabel}`
-                  : activeOabLabel
-                : "Configurar OAB"}
+                ? viewport.isMobile
+                  ? activeOabLabel
+                  : profile.oabVerified && profile.lawyerName
+                    ? `${profile.lawyerName.split(" ").slice(0, 2).join(" ")} · ${activeOabLabel}`
+                    : activeOabLabel
+                : "OAB"}
             </span>
           </button>
 
@@ -728,8 +740,17 @@ export function DashboardClient() {
 
           <div className="border-t border-slate-200 p-2 space-y-1">
             {!sidebarCollapsed && (
-              <div className="px-3 py-1 text-[10px] text-slate-400 truncate">
-                Sessão: <strong className="text-slate-600">{session.username}</strong>
+              <div className="px-3 py-1 space-y-0.5 text-[10px] text-slate-400">
+                <div className="truncate">
+                  Sessão: <strong className="text-slate-600">{session.username}</strong>
+                </div>
+                <div
+                  data-testid="detected-device-badge"
+                  className="flex items-center gap-1 text-[10px] text-slate-500 truncate"
+                >
+                  <Smartphone className="h-3 w-3 shrink-0 text-[#0088e8]" />
+                  <span className="truncate">{viewport.deviceLabel}</span>
+                </div>
               </div>
             )}
             <button
@@ -749,9 +770,10 @@ export function DashboardClient() {
           </div>
         </aside>
 
-        {/* CONTEÚDO PRINCIPAL */}
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-6xl space-y-6">
+        {/* CONTEÚDO PRINCIPAL (com folga inferior no celular para a Bottom Navigation Bar) */}
+        <main className="min-w-0 flex-1 overflow-x-hidden px-3 pt-4 pb-24 sm:p-6 md:pb-10 lg:p-8">
+          <div className="mx-auto max-w-6xl space-y-5">
+            <PwaInstallBanner viewport={viewport} />
             {/* 1. PÁGINA INICIAL */}
             {activeNav === "inicio" && (
               <div className="space-y-6">
@@ -1515,6 +1537,62 @@ export function DashboardClient() {
           onConfirm={handleConfigureOab}
         />
       )}
+
+      {/* BARRA DE NAVEGAÇÃO INFERIOR NATIVA DO APP (Celular < 768px) */}
+      <nav
+        aria-label="Navegação inferior do aplicativo"
+        data-testid="mobile-bottom-nav"
+        className="no-print safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+      >
+        <div className="grid grid-cols-5">
+          {(
+            [
+              { id: "inicio", label: "Início", icon: LayoutDashboard },
+              {
+                id: "processos",
+                label: "Processos",
+                icon: FolderOpen,
+                badge: scopedProcesses.length,
+              },
+              { id: "documentos", label: "Docs", icon: Paperclip },
+              { id: "publicacoes", label: "OAB/PJe", icon: Newspaper },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`bottom-nav-${item.id}`}
+                onClick={() => navigateTo(item.id)}
+                className={`relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  active ? "text-[#0088e8]" : "text-slate-500"
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span>{item.label}</span>
+                {"badge" in item && item.badge > 0 && (
+                  <span className="absolute top-1.5 right-3 rounded-full bg-[#0088e8] px-1.5 text-[9px] font-bold text-white">
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            data-testid="bottom-nav-menu"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+              mobileMenuOpen ? "text-[#0088e8]" : "text-slate-500"
+            }`}
+          >
+            <Menu className="h-5 w-5" />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
 
       {/* Modal Busca de Processo Automática (Seleção Tribunal / CNJ / Lote OAB) */}
       <AutoProcessSearchModal
