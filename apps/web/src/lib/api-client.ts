@@ -11,6 +11,8 @@ import {
   type CreateFinancialEntryInput,
   type CreateLegalEventInput,
   type CreateProcessInput,
+  type DataJudSearchInput,
+  type DataJudSearchResponse,
   type DeadlineAuditStep,
   type DeadlineCalculationInput,
   type DeadlineCalculationResult,
@@ -729,6 +731,13 @@ export const jusApi = {
         ? "PJeOffice Pro detectado ATIVO na porta 8800! Para listar seus certificados A3/A1 instalados no Windows CAPI diretamente aqui, abra o JusMonitor Desktop (.exe)."
         : "PJeOffice Pro não detectado em execução na porta 8800. Inicie o PJeOffice Pro (C:\\Program Files\\PJeOffice Pro) ou abra o JusMonitor Desktop (.exe).",
     };
+  },
+
+  async searchDataJudPublic(body: DataJudSearchInput): Promise<DataJudSearchResponse> {
+    return fetchJson<DataJudSearchResponse>("/api/cnj/datajud/search", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
   },
 
   async launchPjeOfficeProLocal(): Promise<{ launched: boolean; message: string }> {

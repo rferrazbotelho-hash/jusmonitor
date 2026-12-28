@@ -1,10 +1,7 @@
-import { parseCnjNumber } from "@jusmonitor/shared";
+import { parseCnjNumber, resolveDataJudApiKey } from "@jusmonitor/shared";
 import { NextResponse } from "next/server";
 
 export const preferredRegion = ["gru1"];
-
-const DATAJUD_PUBLIC_API_KEY =
-  "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==";
 
 export async function GET(
   _request: Request,
@@ -28,7 +25,7 @@ export async function GET(
     );
   }
 
-  const apiKey = (process.env.DATAJUD_API_KEY || DATAJUD_PUBLIC_API_KEY).trim();
+  const apiKey = resolveDataJudApiKey();
 
   try {
     const endpoint = `https://api-publica.datajud.cnj.jus.br/${parsed.court.datajudAlias}/_search`;

@@ -6,6 +6,7 @@ import {
   type BrazilianCourt,
 } from "./courts-catalog.js";
 import { resolveCourtPortalAccess } from "./court-portals.js";
+import { resolveDataJudApiKey } from "./datajud-client.js";
 import { JUDICIAL_SYSTEMS, type CountingRegime, type JudicialSystem } from "./enums.js";
 import { queryJusbrasilIntegration } from "./jusbrasil-connector.js";
 import { searchProcessesByOab } from "./oab-search.js";
@@ -16,8 +17,7 @@ import {
   type BrazilianUf,
 } from "./states.js";
 
-const DATAJUD_PUBLIC_API_KEY =
-  "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==";
+// Chave pública oficial CNJ centralizada em datajud-client.ts (resolveDataJudApiKey)
 
 export const autoProcessSearchInputSchema = z.object({
   mode: z.enum(["BY_COURT", "BY_CNJ", "BATCH_OAB"]).default("BATCH_OAB"),
@@ -336,7 +336,7 @@ async function queryDataJudByCnj(
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
-        Authorization: `APIKey ${DATAJUD_PUBLIC_API_KEY}`,
+        Authorization: `APIKey ${resolveDataJudApiKey()}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({

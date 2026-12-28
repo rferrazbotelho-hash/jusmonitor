@@ -6,10 +6,8 @@ import {
   DIGESTO_JUSBRASIL_BASE_URL,
   buildJusbrasilDirectLinks,
 } from "./jusbrasil-connector.js";
+import { resolveDataJudApiKey } from "./datajud-client.js";
 import { formatBrazilianProperName } from "./oab-verify.js";
-
-const DATAJUD_PUBLIC_API_KEY =
-  "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==";
 
 export const processEnrichInputSchema = z.object({
   cnjNumber: z.string().trim().min(10, "Número CNJ inválido").max(40),
@@ -149,7 +147,7 @@ export async function enrichProcessFromPortals(
   const histories: EnrichedHistoryItem[] = [];
   const portalStatuses: EnrichedPortalStatus[] = [];
 
-  const effectiveDatajudKey = (options?.datajudApiKey || DATAJUD_PUBLIC_API_KEY).trim();
+  const effectiveDatajudKey = resolveDataJudApiKey(options?.datajudApiKey);
   const effectiveJbToken = (
     input.jusbrasilApiToken ||
     options?.serverJusbrasilToken ||

@@ -55,6 +55,7 @@ import { DocumentsHub } from "@/components/workspace/documents-hub";
 import { AutoProcessSearchModal } from "@/components/workspace/auto-process-search-modal";
 import { TokenA3Modal } from "@/components/workspace/token-a3-modal";
 import { JusbrasilPanel } from "@/components/workspace/jusbrasil-panel";
+import { DataJudPanel } from "@/components/workspace/datajud-panel";
 import { PjeApiStandardPanel } from "@/components/workspace/pje-api-standard-panel";
 import { MasterUsersPanel } from "@/components/workspace/master-users-panel";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
@@ -207,7 +208,9 @@ export function DashboardClient() {
   const [activeNav, setActiveNav] = useState<NavSection>("inicio");
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
   const [agendaSubTab, setAgendaSubTab] = useState<"compromissos" | "calculadora">("compromissos");
-  const [pubSubTab, setPubSubTab] = useState<"oab" | "jusbrasil" | "pje-api" | "intimacoes">("oab");
+  const [pubSubTab, setPubSubTab] = useState<
+    "oab" | "datajud" | "jusbrasil" | "pje-api" | "intimacoes"
+  >("oab");
 
   const [autoSearchOpen, setAutoSearchOpen] = useState(false);
   const [tokenA3Process, setTokenA3Process] = useState<ApiProcessRecord | null>(null);
@@ -1359,7 +1362,7 @@ export function DashboardClient() {
                       Anti-Ciência.
                     </p>
                   </div>
-                  <div className="inline-flex rounded-lg bg-slate-200/70 p-1 text-xs">
+                  <div className="inline-flex flex-wrap rounded-lg bg-slate-200/70 p-1 text-xs">
                     <button
                       type="button"
                       data-testid="pub-subtab-oab"
@@ -1371,6 +1374,18 @@ export function DashboardClient() {
                       }`}
                     >
                       Pesquisa por OAB (27 UFs)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="pub-subtab-datajud"
+                      onClick={() => setPubSubTab("datajud")}
+                      className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
+                        pubSubTab === "datajud"
+                          ? "bg-white text-emerald-800 shadow-2xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      DataJud CNJ (API Pública)
                     </button>
                     <button
                       type="button"
@@ -1417,6 +1432,11 @@ export function DashboardClient() {
                     initialOabNumber={profile.oabNumber}
                     initialUf={profile.oabUf}
                     onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
+                  />
+                ) : pubSubTab === "datajud" ? (
+                  <DataJudPanel
+                    existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
+                    onImportProcesses={handleImportAutoSearchHits}
                   />
                 ) : pubSubTab === "jusbrasil" ? (
                   <JusbrasilPanel
