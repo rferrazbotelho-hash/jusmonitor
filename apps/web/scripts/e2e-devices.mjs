@@ -212,6 +212,12 @@ async function runTestsForDevice(browser, device) {
     // TESTE 3: Busca Automática Multi-Sistemas + Token A3 (Download/Anexo Docs) + Jusbrasil + Processos + Calculadora + Logout
     // ---------------------------------------------------------
     await clickNav(page, "processos", device);
+    // Valida painel integrado obrigatório na alça Processos e Casos (Cobertura 93/93 tribunais + seleção/importação)
+    await page.getByTestId("oab-93-courts-discovery").waitFor({ state: "visible" });
+    await page.getByTestId("coverage-93-badge").waitFor({ state: "visible" });
+    await page.getByTestId("toggle-93-branches-btn").click();
+    await page.getByTestId("branches-93-grid").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Painel 93 Tribunais Processos e Casos`);
 
     // 3A. Busca Automática Multi-Sistemas (3 passos Em lote pela OAB + 100% visíveis + Restrições/Sigilosos)
     await page.getByTestId("btn-auto-search").click();

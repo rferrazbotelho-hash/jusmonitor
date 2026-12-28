@@ -5,14 +5,17 @@ import {
   buildJusbrasilProcessUrl,
   buildValidCnjNumber,
   parseCnjNumber,
+  type BrazilianUf,
   type CountingRegime,
   type JudicialSystem,
+  type UnifiedProcessSearchHit,
 } from "@jusmonitor/shared";
 import {
   jusApi,
   type ApiClientRecord,
   type ApiProcessRecord,
 } from "@/lib/api-client";
+import { OabDiscoveredProcessesPanel } from "@/components/workspace/oab-discovered-processes-panel";
 import { triggerFileDownload } from "@/lib/report-export";
 import { formatDateBr } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -36,9 +39,13 @@ import {
 interface ProcessesTableViewProps {
   processes: ApiProcessRecord[];
   clients: ApiClientRecord[];
+  oabNumber: string;
+  oabUf: BrazilianUf;
+  lawyerName: string;
   onSelectProcess: (process: ApiProcessRecord) => void;
   onProcessCreated: (process: ApiProcessRecord) => void;
   onProcessUpdated: (process: ApiProcessRecord) => void;
+  onImportProcesses: (hits: UnifiedProcessSearchHit[]) => Promise<number> | number;
   onOpenAutoSearch: () => void;
   onOpenTokenA3: (process: ApiProcessRecord) => void;
   onOpenOabSearch: () => void;
@@ -48,9 +55,13 @@ interface ProcessesTableViewProps {
 export function ProcessesTableView({
   processes,
   clients,
+  oabNumber,
+  oabUf,
+  lawyerName,
   onSelectProcess,
   onProcessCreated,
   onProcessUpdated,
+  onImportProcesses,
   onOpenAutoSearch,
   onOpenTokenA3,
   onOpenOabSearch,
@@ -249,6 +260,17 @@ export function ProcessesTableView({
           </button>
         </div>
       </div>
+
+      {/* Painel obrigatório integrado: TODOS os processos existentes nos 93 tribunais para seleção e importação */}
+      <OabDiscoveredProcessesPanel
+        oabNumber={oabNumber}
+        oabUf={oabUf}
+        lawyerName={lawyerName}
+        existingCnjNumbers={processes.map((p) => p.cnjNumber)}
+        onImportProcesses={onImportProcesses}
+        onOpenTokenA3={onOpenTokenA3}
+        onOpenAutoSearchModal={onOpenAutoSearch}
+      />
 
       {/* Barra de Busca + Etiquetas + ATIVOS (Fiel à Imagem 4) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

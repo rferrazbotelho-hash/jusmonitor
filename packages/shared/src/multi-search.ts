@@ -96,13 +96,24 @@ export interface UnifiedProcessSearchHit {
   sourceUrl: string;
 }
 
+export interface BranchCoverageSummary {
+  id: string;
+  label: string;
+  courtsCount: number;
+  hitsCount: number;
+  systems: string[];
+}
+
 export interface AutoProcessSearchResponse {
   mode: AutoProcessSearchInput["mode"];
   researchType: AutoProcessSearchInput["researchType"];
   searchedAt: string;
   readOnlySafeMode: true;
   coveredCourtsCount: number;
+  totalNationalCourts: number;
   coveredCourts: Pick<BrazilianCourt, "acronym" | "name" | "uf" | "primarySystem" | "officialDomain">[];
+  coverageByBranch: BranchCoverageSummary[];
+  courtHitsCount: Record<string, number>;
   systemStatuses: SourceSystemExecutionStatus[];
   restrictions: SearchRestrictionInfo[];
   pagination: {
@@ -1016,12 +1027,79 @@ export async function runAutomaticProcessSearch(
   const confidentialCount = hits.filter((h) => h.visibility !== "PUBLIC").length;
   const publicCount = hits.length - confidentialCount;
 
+  // Contagem de processos encontrados por tribunal e por ramo dos 93 tribunais do Brasil
+  const courtHitsCount: Record<string, number> = {};
+  for (const h of hits) {
+    const key = h.courtAcronym.toUpperCase();
+    courtHitsCount[key] = (courtHitsCount[key] ?? 0) + 1;
+  }
+
+  const branchGroups: Array<{
+    id: string;
+    label: string;
+    match: (c: BrazilianCourt) => boolean;
+    systems: string[];
+  }> = [
+    {
+      id: "SUPERIORES",
+      label: "Superiores & CNJ",
+      match: (c) => ["STF", "CNJ", "STJ", "TST", "TSE", "STM"].includes(c.branch),
+      systems: ["PORTAL_SUPERIOR", "PJE", "DATAJUD"],
+    },
+    {
+      id: "FEDERAL",
+      label: "Justiça Federal (TRFs)",
+      match: (c) => c.branch === "FEDERAL",
+      systems: ["PJE", "EPROC", "DATAJUD"],
+    },
+    {
+      id: "TRABALHO",
+      label: "Justiça do Trabalho (TRTs)",
+      match: (c) => c.branch === "TRABALHO",
+      systems: ["PJE", "DATAJUD"],
+    },
+    {
+      id: "ELEITORAL",
+      label: "Justiça Eleitoral (TREs)",
+      match: (c) => c.branch === "ELEITORAL",
+      systems: ["PJE", "DATAJUD"],
+    },
+    {
+      id: "ESTADUAL",
+      label: "Justiça Estadual (TJs)",
+      match: (c) => c.branch === "ESTADUAL",
+      systems: ["PJE", "JPE", "EPROC", "ESAJ", "PROJUDI", "SEEU", "TUCUJURIS"],
+    },
+    {
+      id: "MILITAR_ESTADUAL",
+      label: "Militar Estadual (TJMs)",
+      match: (c) => c.branch === "MILITAR_ESTADUAL",
+      systems: ["PJE", "EPROC", "DATAJUD"],
+    },
+  ];
+
+  const coverageByBranch: BranchCoverageSummary[] = branchGroups.map((g) => {
+    const courtsInGroup = coveredCourts.filter(g.match);
+    const groupHits = courtsInGroup.reduce(
+      (sum, c) => sum + (courtHitsCount[c.acronym.toUpperCase()] ?? 0),
+      0
+    );
+    return {
+      id: g.id,
+      label: g.label,
+      courtsCount: courtsInGroup.length,
+      hitsCount: groupHits,
+      systems: g.systems,
+    };
+  });
+
   return {
     mode: input.mode,
     researchType: input.researchType,
     searchedAt,
     readOnlySafeMode: true,
     coveredCourtsCount: coveredCourts.length,
+    totalNationalCourts: BRAZILIAN_COURTS_CATALOG.length,
     coveredCourts: coveredCourts.slice(0, 93).map((c) => ({
       acronym: c.acronym,
       name: c.name,
@@ -1029,6 +1107,8 @@ export async function runAutomaticProcessSearch(
       primarySystem: c.primarySystem,
       officialDomain: c.officialDomain,
     })),
+    coverageByBranch,
+    courtHitsCount,
     systemStatuses,
     restrictions,
     pagination,
@@ -1041,7 +1121,7 @@ export async function runAutomaticProcessSearch(
     totalUniqueProcesses: hits.length,
     notice:
       hits.length > 0
-        ? `Busca concluída: ${hits.length} processo(s) único(s) visíveis (${publicCount} público(s), ${confidentialCount} sigiloso(s)/restrito(s)) prontos para seleção e importação.`
-        : "Busca concluída em todos os sistemas configurados. Confira o painel de restrições ou conecte o Token A3 / PJeOffice Pro para listar processos sigilosos.",
+        ? `Varredura concluída em ${coveredCourts.length} tribunal(is): ${hits.length} processo(s) único(s) visíveis (${publicCount} público(s), ${confidentialCount} sigiloso(s)/restrito(s)) prontos para seleção e importação.`
+        : `Varredura concluída em ${coveredCourts.length} tribunal(is). Confira o painel de restrições ou conecte o Token A3 / PJeOffice Pro para listar processos sigilosos.`,
   };
 }

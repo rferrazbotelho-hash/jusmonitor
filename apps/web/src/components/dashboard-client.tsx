@@ -1332,6 +1332,9 @@ export function DashboardClient() {
                 <ProcessesTableView
                   processes={scopedProcesses}
                   clients={clients}
+                  oabNumber={profile.oabNumber}
+                  oabUf={profile.oabUf}
+                  lawyerName={activeLawyerDisplayName}
                   onSelectProcess={(proc) => setSelectedProcessId(proc.id)}
                   onProcessCreated={(proc) => setProcesses((prev) => [proc, ...prev])}
                   onProcessUpdated={(updated) =>
@@ -1339,6 +1342,7 @@ export function DashboardClient() {
                       prev.map((p) => (p.id === updated.id ? updated : p))
                     )
                   }
+                  onImportProcesses={handleImportAutoSearchHits}
                   onOpenAutoSearch={() => setAutoSearchOpen(true)}
                   onOpenTokenA3={(proc) => setTokenA3Process(proc)}
                   onOpenOabSearch={() => {
