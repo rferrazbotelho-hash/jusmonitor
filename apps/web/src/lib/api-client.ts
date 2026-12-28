@@ -298,6 +298,18 @@ export const jusApi = {
     return Boolean(EXTERNAL_API_URL);
   },
 
+  setActiveUser(
+    userId: string | null,
+    defaults?: {
+      email?: string;
+      displayName?: string;
+      oabNumber?: string;
+      oabUf?: BrazilianUf | "";
+    }
+  ): void {
+    browserWorkspace.setActiveUser(userId, defaults);
+  },
+
   async getDashboard(): Promise<{ data: DashboardSnapshot; mode: "EXTERNAL_API" | "BROWSER_CLOUD" }> {
     return { data: browserWorkspace.getDashboard(), mode: EXTERNAL_API_URL ? "EXTERNAL_API" : "BROWSER_CLOUD" };
   },

@@ -51,6 +51,7 @@ import { DocumentsHub } from "@/components/workspace/documents-hub";
 import { AutoProcessSearchModal } from "@/components/workspace/auto-process-search-modal";
 import { TokenA3Modal } from "@/components/workspace/token-a3-modal";
 import { JusbrasilPanel } from "@/components/workspace/jusbrasil-panel";
+import { MasterUsersPanel } from "@/components/workspace/master-users-panel";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
 import { ProcessDetailView } from "@/components/workspace/process-detail-view";
 import {
@@ -87,6 +88,7 @@ import {
   RotateCcw,
   Scale,
   Search,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -106,7 +108,8 @@ type NavSection =
   | "documentos"
   | "indicadores"
   | "alertas"
-  | "tribunais";
+  | "tribunais"
+  | "usuarios";
 
 const PRIMARY_FILTER_SYSTEMS: JudicialSystem[] = [
   "PJE",
@@ -203,12 +206,25 @@ export function DashboardClient() {
     setFinance(data.finance);
   };
 
+  const loadWorkspaceForSession = async (targetSession: AuthSession) => {
+    const account = authService.getCurrentUserAccount();
+    jusApi.setActiveUser(targetSession.userId, {
+      email: targetSession.email,
+      displayName: targetSession.displayName,
+      oabNumber: account?.oabNumber || "",
+      oabUf: account?.oabUf || "MG",
+    });
+    const { data } = await jusApi.getDashboard();
+    applySnapshot(data);
+  };
+
   useEffect(() => {
     const existingSession = authService.getSession();
     setSession(existingSession);
     void (async () => {
-      const { data } = await jusApi.getDashboard();
-      applySnapshot(data);
+      if (existingSession) {
+        await loadWorkspaceForSession(existingSession);
+      }
       setHydrated(true);
     })();
   }, []);
@@ -318,6 +334,15 @@ export function DashboardClient() {
       publicRecordsCount: params.publicRecordsCount,
       importedProcesses: params.importedProcesses,
     });
+    if (session) {
+      authService.updateUserOabMetadata(session.userId, {
+        oabNumber: params.oabNumber,
+        oabUf: params.oabUf,
+        oabVerifiedName: params.lawyerName,
+        oabVerified: params.oabVerified,
+        oabConfigured: true,
+      });
+    }
     applySnapshot(updatedSnapshot);
     setSelectedProcessId(null);
     if (params.initialSection) {
@@ -332,12 +357,20 @@ export function DashboardClient() {
       oabConfigured: true,
       onboardingCompleted: true,
     });
+    if (session) {
+      authService.updateUserOabMetadata(session.userId, {
+        oabNumber: "",
+        oabUf: "",
+        oabConfigured: true,
+      });
+    }
     setProfile(updated);
     setOabModalOpen(false);
   };
 
   const handleLogout = () => {
     authService.logout();
+    jusApi.setActiveUser(null);
     setSession(null);
     setSelectedProcessId(null);
     setActiveNav("inicio");
@@ -416,7 +449,12 @@ export function DashboardClient() {
     return (
       <LoginScreen
         onAuthenticated={(newSession) => {
-          setSession(newSession);
+          setSelectedProcessId(null);
+          setActiveNav("inicio");
+          void (async () => {
+            await loadWorkspaceForSession(newSession);
+            setSession(newSession);
+          })();
         }}
       />
     );
@@ -457,6 +495,9 @@ export function DashboardClient() {
     { id: "indicadores", label: "Indicadores", icon: BarChart3 },
     { id: "alertas", label: "Alertas", icon: Bell, badge: metrics.unreviewed },
     { id: "tribunais", label: "93 Tribunais & SHA-256", icon: Building2 },
+    ...(session.role === "MASTER"
+      ? [{ id: "usuarios" as const, label: "Usuários (Master)", icon: Shield }]
+      : []),
   ];
 
   return (
@@ -1377,6 +1418,11 @@ export function DashboardClient() {
                   navigateTo("publicacoes");
                 }}
               />
+            )}
+
+            {/* 12. USUÁRIOS & CONTROLE DE ACESSOS (EXCLUSIVO MASTER) */}
+            {activeNav === "usuarios" && session.role === "MASTER" && (
+              <MasterUsersPanel />
             )}
 
             {/* 11. 93 TRIBUNAIS & AUDITORIA */}

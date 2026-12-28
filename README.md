@@ -4,12 +4,15 @@ Plataforma jurídica em **monorepo TypeScript** com **cobertura nacional dos 93 
 
 ---
 
-## Acesso, Integração OAB, Busca Multi-Sistemas, Token A3 & Jusbrasil (v1.3.0)
+## Acesso Individual por Usuário, Gestão Master, Integração OAB, Busca Multi-Sistemas, Token A3 & Jusbrasil (v1.4.0)
 
-1. **Autenticação (E-mail e Senha + Usuário Master):**
-   - Tela de Login e Cadastro (`apps/web/src/components/workspace/login-screen.tsx`) com acesso padrão imediato:
-     - **Usuário Master:** `master` · **Senha:** `master`
-   - Suporte a criação de novas contas com e-mail e senha (hash em armazenamento local da sessão).
+1. **Autenticação Individual & Controle de Usuários Master (`master` / `master`):**
+   - Cada usuário possui **espaço e carteira 100% individuais e isolados** conforme sua própria OAB configurada no primeiro acesso.
+   - O **Usuário Master** (`master` / `master`) possui a área exclusiva **Usuários (Master)** para:
+     - **Ver todos os usuários cadastrados** (e-mail, perfil, OAB configurada, nome confirmado, status e último acesso);
+     - **Cadastrar novos usuários** (com geração automática de senha e OAB inicial opcional);
+     - **Resetar senhas** de qualquer usuário;
+     - **Ativar e desativar acessos** com bloqueio imediato no login.
 2. **Integração OAB + Verificação e Confirmação do Nome (3 Etapas Limpas):**
    - **Etapa 1 (Informar OAB):** solicita apenas o **Número da OAB** e o **Estado (27 UFs)** — nenhum outro campo obrigatório.
    - **Etapa 2 (Confirmar Nome):** consulta a API pública oficial do **CNJ / DJEN** (`POST /api/oab/verify`, modo somente leitura, sem ciência e sem bypass de CAPTCHA), exibe o **NOME completo** localizado (`Inscrição`, `UF`, `Tipo: ADVOGADO`, total de publicações e tribunais) e pede confirmação antes de prosseguir (com opção de importar os processos públicos encontrados).
@@ -103,4 +106,4 @@ O pacote `apps/desktop` empacota toda a aplicação (interface + servidor Next.j
 npm run build:desktop
 ```
 
-Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.3.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).
+Saída gerada: `apps/desktop/dist/JusMonitor-Setup-1.4.0.exe` (inclui atalho na Área de Trabalho, Menu Iniciar e desinstalador).

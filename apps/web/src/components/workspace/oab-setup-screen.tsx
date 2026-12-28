@@ -440,6 +440,22 @@ export function OabSetupScreen({
                     )}
                   </div>
                 )}
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-sky-200/70 pt-2 text-[11px]">
+                  <span className="text-slate-600">
+                    Conferência direta no Cadastro Nacional dos Advogados (reCAPTCHA humano):
+                  </span>
+                  <a
+                    href={verification.cnaOfficialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="cna-oab-official-link"
+                    className="inline-flex items-center gap-1 font-semibold text-[#0077cc] hover:underline"
+                  >
+                    Abrir cna.oab.org.br
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
               </div>
             </div>
           </div>

@@ -36,7 +36,19 @@ import type {
   WorkspaceProfile,
 } from "@/lib/api-client";
 
-const STORAGE_KEY = "jusmonitor_browser_workspace_v4";
+const STORAGE_KEY_PREFIX = "jusmonitor_workspace_v5__";
+
+let activeUserId = "anonymous";
+let activeUserDefaults: {
+  email?: string;
+  displayName?: string;
+  oabNumber?: string;
+  oabUf?: BrazilianUf | "";
+} = {};
+
+function getActiveStorageKey(): string {
+  return `${STORAGE_KEY_PREFIX}${activeUserId}`;
+}
 
 export function formatOabKey(uf: BrazilianUf | "", num: string): string {
   const clean = normalizeOabNumber(num);
@@ -463,165 +475,56 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   const nowIso = new Date().toISOString();
 
   const profile: WorkspaceProfile = {
-    lawyerName: "Advogado(a) Responsável",
-    email: "master@jusmonitor.local",
-    oabNumber: "",
-    oabUf: "MG",
+    lawyerName: activeUserDefaults.displayName || "Advogado(a) Responsável",
+    email: activeUserDefaults.email || "usuario@jusmonitor.local",
+    oabNumber: activeUserDefaults.oabNumber || "",
+    oabUf: (activeUserDefaults.oabUf || "MG") as BrazilianUf,
     oabType: "ADVOGADO",
+    oabVerified: false,
+    oabVerificationSource: "",
+    publicRecordsCount: 0,
     goals: [],
     teamEmails: [],
     oabConfigured: false,
     onboardingCompleted: false,
   };
 
-  const clients: ApiClientRecord[] = [
-    {
-      id: "cli-001",
-      name: "Construtora Horizonte Ltda.",
-      type: "PJ",
-      documentMasked: maskCpfCnpj("12345678000199"),
-      email: "juridico@horizonte.exemplo.com.br",
-      phone: "(11) 99876-5432",
-      notes: "Cliente corporativo cível e empresarial.",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-002",
-      name: "Indústria Têxtil Vale Verde Ltda.",
-      type: "PJ",
-      documentMasked: maskCpfCnpj("98765432000155"),
-      email: "diretoria@valeverde.exemplo.com.br",
-      phone: "(51) 99123-4567",
-      notes: "Contencioso tributário federal.",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-003",
-      name: "Carlos Eduardo Mendes",
-      type: "PF",
-      documentMasked: maskCpfCnpj("12345678901"),
-      email: "familia.mendes@exemplo.com.br",
-      phone: "(31) 98844-2211",
-      notes: "Execução Penal SEEU.",
-      createdAt: nowIso,
-    },
-    {
-      id: "cli-004",
-      name: "Marina Silva Oliveira",
-      type: "PF",
-      documentMasked: maskCpfCnpj("45678912300"),
-      email: "marina.oliveira@exemplo.com.br",
-      phone: "(11) 97766-1100",
-      notes: "Reclamação trabalhista.",
-      createdAt: nowIso,
-    },
-  ];
-
-  const defaultSeed = buildSeedRecordsForOab("MG", "148359");
-
-  const activities: ApiProcessActivity[] = [
-    {
-      id: "act-001",
-      cnjNumber: defaultSeed.processes[0].cnjNumber,
-      type: "TAREFA",
-      description: "Revisar memória de cálculo dos honorários sucumbenciais",
-      dueDate: offsetIsoFromToday(2),
-      done: false,
-      createdAt: nowIso,
-    },
-  ];
-
-  const attendances: ApiAttendanceRecord[] = [
-    {
-      id: "att-001",
-      cnjNumber: defaultSeed.processes[0].cnjNumber,
-      clientName: "Construtora Horizonte Ltda.",
-      subject: "Alinhamento sobre sentença parcial e Embargos",
-      channel: "VIDEO",
-      notes: "Diretoria autorizou oposição de Embargos de Declaração.",
-      status: "DONE",
-      createdAt: nowIso,
-    },
-  ];
-
-  const events: ApiEventRecord[] = [
-    {
-      id: "evt-001",
-      cnjNumber: defaultSeed.processes[1].cnjNumber,
-      title: "Audiência de Instrução e Julgamento",
-      type: "AUDIENCIA_INSTRUCAO",
-      startsAt: `${offsetIsoFromToday(2)}T14:00:00-03:00`,
-      locationOrLink: "Videoconferência Zoom / Balcão Virtual",
-      responsibleLawyer: "OAB/MG 148359",
-      notes: "Enviar link ao cliente 24h antes.",
-      completed: false,
-    },
-  ];
-
-  const finance: ApiFinancialRecord[] = [
-    {
-      id: "fin-001",
-      cnjNumber: defaultSeed.processes[0].cnjNumber,
-      clientId: "cli-001",
-      clientName: "Construtora Horizonte Ltda.",
-      description: "Honorários contratuais mensais — Retainer Cível",
-      type: "HONORARIO",
-      direction: "INCOME",
-      amountBrl: 8500,
-      dueDate: offsetIsoFromToday(5),
-      status: "PENDING",
-      paidAt: null,
-    },
-    {
-      id: "fin-002",
-      cnjNumber: defaultSeed.processes[2].cnjNumber,
-      clientId: "cli-002",
-      clientName: "Indústria Têxtil Vale Verde Ltda.",
-      description: "Honorários Contrarrazões de Apelação Tributária",
-      type: "HONORARIO",
-      direction: "INCOME",
-      amountBrl: 12000,
-      dueDate: offsetIsoFromToday(-2),
-      status: "PAID",
-      paidAt: nowIso,
-    },
-  ];
-
   const scanLogs: ApiScanLogRecord[] = [
     {
-      id: "scan-001",
-      agentId: "desktop-adv-01-win",
-      agentVersion: "1.1.0",
+      id: `scan-init-${activeUserId}`,
+      agentId: "desktop-adv-win",
+      agentVersion: "1.4.0",
       system: "PJE",
-      court: "TJMG",
+      court: "CNJ",
       readOnlySafeMode: true,
       authMode: "PJEOFFICE",
-      sourceUrl: "https://pje.tjmg.jus.br/",
+      sourceUrl: "https://comunica.pje.jus.br/",
       scannedAt: nowIso,
-      payloadSha256: simpleDeterministicHex64(`SCAN|TJMG|${nowIso}`),
+      payloadSha256: simpleDeterministicHex64(`SCAN|${activeUserId}|${nowIso}`),
       signatureVerified: true,
-      antiCienciaBlocksCount: 1,
-      processesCount: 4,
-      movementsCount: 4,
-      intimationsCount: 2,
-      status: "BLOCKED_ANTI_CIENCIA",
+      antiCienciaBlocksCount: 0,
+      processesCount: 0,
+      movementsCount: 0,
+      intimationsCount: 0,
+      status: "SUCCESS",
     },
   ];
 
+  // Cada usuário inicia com espaço 100% individual e vazio até configurar/confirmar sua própria OAB
   return {
     updatedAt: nowIso,
     totalBrazilianCourts: BRAZILIAN_COURTS_CATALOG.length,
     profile,
-    clients,
-    processes: defaultSeed.processes,
-    activities,
-    attendances,
-    documents: defaultSeed.documents,
-    deadlines: defaultSeed.deadlines,
-    intimations: defaultSeed.intimations,
-    movements: defaultSeed.movements,
-    events,
-    finance,
+    clients: [],
+    processes: [],
+    activities: [],
+    attendances: [],
+    documents: [],
+    deadlines: [],
+    intimations: [],
+    movements: [],
+    events: [],
+    finance: [],
     scanLogs,
   };
 }
@@ -631,7 +534,7 @@ function loadState(): DashboardSnapshot {
     return buildBrowserSeedSnapshot();
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(getActiveStorageKey());
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<DashboardSnapshot>;
       if (parsed && Array.isArray(parsed.deadlines) && Array.isArray(parsed.processes)) {
@@ -640,9 +543,9 @@ function loadState(): DashboardSnapshot {
           ...seed,
           ...parsed,
           profile: { ...seed.profile, ...(parsed.profile ?? {}) },
-          activities: parsed.activities ?? seed.activities,
-          attendances: parsed.attendances ?? seed.attendances,
-          documents: parsed.documents ?? seed.documents,
+          activities: parsed.activities ?? [],
+          attendances: parsed.attendances ?? [],
+          documents: parsed.documents ?? [],
         };
       }
     }
@@ -658,13 +561,26 @@ function saveState(state: DashboardSnapshot): void {
   if (typeof window === "undefined") return;
   try {
     state.updatedAt = new Date().toISOString();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(getActiveStorageKey(), JSON.stringify(state));
   } catch {
     // ignore storage quota
   }
 }
 
 export const browserWorkspace = {
+  setActiveUser(
+    userId: string | null,
+    defaults?: {
+      email?: string;
+      displayName?: string;
+      oabNumber?: string;
+      oabUf?: BrazilianUf | "";
+    }
+  ): void {
+    activeUserId = userId?.trim() || "anonymous";
+    activeUserDefaults = defaults ?? {};
+  },
+
   getDashboard(): DashboardSnapshot {
     const state = loadState();
     state.deadlines = state.deadlines
@@ -763,15 +679,20 @@ export const browserWorkspace = {
         }
       }
 
-      const hasAnyProcessForOab = state.processes.some((p) => p.ownerOab === ownerOab);
+      const oabProcessCnjs = new Set(
+        state.processes.filter((p) => p.ownerOab === ownerOab).map((p) => p.cnjNumber)
+      );
+      const hasAnyDeadlineForOab = state.deadlines.some((d) =>
+        oabProcessCnjs.has(d.cnjNumber)
+      );
       const hasAnyDocForOab = state.documents.some((d) => d.ownerOab === ownerOab);
 
-      if (!hasAnyProcessForOab || !hasAnyDocForOab) {
+      if (!hasAnyDeadlineForOab || !hasAnyDocForOab) {
         const seeded = buildSeedRecordsForOab(params.oabUf, cleanOab);
-        if (!hasAnyProcessForOab) {
+        if (!hasAnyDeadlineForOab) {
           for (const proc of seeded.processes) {
             if (!state.processes.some((p) => p.cnjNumber === proc.cnjNumber)) {
-              state.processes.unshift({
+              state.processes.push({
                 ...proc,
                 responsibleLawyer: `${resolvedLawyerName} (${ownerOab})`,
                 authorLawyer: resolvedLawyerName,

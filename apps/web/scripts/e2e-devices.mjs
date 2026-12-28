@@ -237,16 +237,66 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("jusbrasil-search-submit").click();
     await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });
 
-    // 3E. Calculadora Determinística + Logout
+    // 3E. Calculadora Determinística + Gestão de Usuários Master + Isolamento por Usuário + Desativação
     await clickNav(page, "agenda", device);
     await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();
     await page.getByText("1º Dia do Prazo").waitFor({ state: "visible" });
 
-    // Logout e validação de retorno à tela de login
+    // 3F. Painel Master: ver usuários, criar novo usuário, resetar senha, validar acesso individual isolado e desativar acesso
+    await clickNav(page, "usuarios", device);
+    await page.getByTestId("user-row-master").waitFor({ state: "visible" });
+    await page.getByTestId("btn-master-new-user").click();
+    await page.getByTestId("new-user-name").fill("Dra. Helena Individual");
+    await page.getByTestId("new-user-email").fill("helena@escritorio.adv.br");
+    await page.getByTestId("new-user-password").fill("senha123");
+    await page.getByTestId("new-user-submit").click();
+    await page.getByTestId("user-row-helena@escritorio.adv.br").waitFor({ state: "visible" });
+
+    // Master reseta senha da Helena
+    await page.getByTestId("btn-reset-pw-helena@escritorio.adv.br").click();
+    await page.getByTestId("reset-password-input").fill("nova456");
+    await page.getByTestId("reset-password-submit").click();
+    await page.getByTestId("master-users-feedback").waitFor({ state: "visible" });
+
+    // Logout Master -> Login como Helena com a NOVA senha resetada
     await page.getByTestId("topbar-logout-btn").click();
-    await page.getByTestId("login-identifier").waitFor({ state: "visible" });
-    console.log(`  ✓ Teste 3 (Busca Automática + Token A3 + Jusbrasil + Processos + Calc + Logout) PASSOU`);
+    await page.getByTestId("login-identifier").fill("helena@escritorio.adv.br");
+    await page.getByTestId("login-password").fill("nova456");
+    await page.getByTestId("login-submit").click();
+
+    // Helena deve cair na própria tela limpa de configuração OAB (acesso individual!) e NÃO ver menu Master
+    await page.getByTestId("setup-oab-input").waitFor({ state: "visible" });
+    await page.getByTestId("setup-oab-input").fill("998877");
+    await page.getByTestId("setup-uf-select").selectOption("PR");
+    await page.getByTestId("setup-oab-submit").click();
+    await page.getByTestId("oab-confirmation-card").waitFor({ state: "visible", timeout: 15_000 });
+    await page.getByTestId("cna-oab-official-link").waitFor({ state: "visible" });
+    await page.getByTestId("setup-oab-confirm-name").click();
+    await page.getByTestId("setup-oab-finish").click();
+    await page.getByTestId("topbar-oab-btn").getByText(/OAB\/PR 998877/).waitFor({ state: "visible" });
+    const helenaHasMasterNav = await page.getByTestId("nav-usuarios").count();
+    if (helenaHasMasterNav !== 0) {
+      throw new Error("Usuário comum NÃO deve ter acesso ao painel Usuários (Master)!");
+    }
+
+    // Helena faz logout -> Master faz login -> Desativa acesso de Helena
+    await page.getByTestId("topbar-logout-btn").click();
+    await page.getByTestId("login-identifier").fill("master");
+    await page.getByTestId("login-password").fill("master");
+    await page.getByTestId("login-submit").click();
+    await clickNav(page, "usuarios", device);
+    await page.getByTestId("btn-toggle-active-helena@escritorio.adv.br").click();
+    await page.getByTestId("master-users-feedback").waitFor({ state: "visible" });
+
+    // Logout Master -> Helena tenta logar desativada e deve ser bloqueada
+    await page.getByTestId("topbar-logout-btn").click();
+    await page.getByTestId("login-identifier").fill("helena@escritorio.adv.br");
+    await page.getByTestId("login-password").fill("nova456");
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("login-error").getByText(/desativado/i).waitFor({ state: "visible" });
+
+    console.log(`  ✓ Teste 3 (Busca Auto + Token A3 + Jusbrasil + Master Admin + Isolamento Individual + Bloqueio) PASSOU`);
 
     if (consoleErrors.length > 0 || pageErrors.length > 0 || failedRequests.length > 0) {
       throw new Error(
