@@ -115,9 +115,45 @@ export interface ApiDocumentRecord {
   uploadedAt: string;
 }
 
+export interface WhatsappShareLogItem {
+  id: string;
+  targetType: "CLIENT" | "AGENDA" | "ALERT";
+  recipientLabel: string;
+  phoneDigits: string;
+  preview: string;
+  sharedAt: string;
+}
+
+export interface WhatsappConfig {
+  enabled: boolean;
+  contactName: string;
+  contactNumber: string;
+  signature: string;
+  autoAttachSignature: boolean;
+  clientTemplate: string;
+  agendaTemplate: string;
+  shareLog: WhatsappShareLogItem[];
+}
+
+export interface CloudSyncConfig {
+  googleCalendarEnabled: boolean;
+  googleContactsEnabled: boolean;
+  googleDriveEnabled: boolean;
+  icloudEnabled: boolean;
+  googleAccountEmail: string;
+  icloudEmail: string;
+  googleDriveFolderUrl: string;
+  autoGenerateCalendarOnCreate: boolean;
+  autoGenerateEmailOnCreate: boolean;
+  lastSyncedAt: string | null;
+}
+
 export interface WorkspaceProfile {
   lawyerName: string;
   email: string;
+  contactPhone: string;
+  notificationEmail: string;
+  officeName: string;
   oabNumber: string;
   oabUf: BrazilianUf;
   oabType: "ADVOGADO" | "ESTAGIARIO" | "SOCIEDADE";
@@ -128,6 +164,9 @@ export interface WorkspaceProfile {
   teamEmails: string[];
   oabConfigured: boolean;
   onboardingCompleted: boolean;
+  whatsappConfig: WhatsappConfig;
+  syncConfig: CloudSyncConfig;
+  dismissedAlertIds: string[];
 }
 
 export interface ApiDeadlineRecord {

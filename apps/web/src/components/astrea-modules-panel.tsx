@@ -18,8 +18,21 @@ import {
   type ApiEventRecord,
   type ApiFinancialRecord,
   type ApiProcessRecord,
+  type CloudSyncConfig,
   type JuridiquesResult,
+  type WorkspaceProfile,
 } from "@/lib/api-client";
+import {
+  buildEventEmailUrl,
+  buildGenericEmailUrl,
+  buildGoogleCalendarUrl,
+  buildWhatsappShareUrl,
+  downloadAllEventsIcs,
+  downloadClientsVCard,
+  downloadEventIcs,
+  downloadGoogleContactsCsv,
+  downloadGoogleDriveBackupBundle,
+} from "@/lib/sync-integrations";
 import { formatDateBr, formatDateTimeBr } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,10 +47,16 @@ import {
   Briefcase,
   CalendarDays,
   CheckCircle2,
+  Cloud,
   Copy,
   DollarSign,
+  Download,
+  ExternalLink,
+  HardDrive,
+  Mail,
   MessageCircle,
   Plus,
+  Smartphone,
   Sparkles,
   Users,
   Wand2,
@@ -338,16 +357,31 @@ export function ProcessesManagerPanel({
 }
 
 /* =========================================================================
- * 2. CRM DE CLIENTES (LGPD) + TRADUTOR DE JURIDIQUÊS (ESTILO ASTREA/JUX)
+ * 2. CRM DE CLIENTES (LGPD) + INTEGRAÇÕES GOOGLE/ICLOUD/DRIVE + WHATSAPP
  * ========================================================================= */
 export function ClientsAndTranslatorPanel({
+  profile,
   clients,
+  events,
   initialTechnicalText,
   onClientCreated,
+  onUpdateSyncConfig,
+  onLogWhatsappShare,
+  onGoToWhatsappConfig,
 }: {
+  profile: WorkspaceProfile;
   clients: ApiClientRecord[];
+  events: ApiEventRecord[];
   initialTechnicalText?: string;
   onClientCreated: (client: ApiClientRecord) => void;
+  onUpdateSyncConfig: (patch: Partial<CloudSyncConfig>) => Promise<void>;
+  onLogWhatsappShare: (entry: {
+    targetType: "CLIENT" | "AGENDA" | "ALERT";
+    recipientLabel: string;
+    phoneDigits: string;
+    preview: string;
+  }) => void;
+  onGoToWhatsappConfig: () => void;
 }) {
   const [name, setName] = useState("");
   const [type, setType] = useState<ClientType>("PF");
@@ -356,6 +390,7 @@ export function ClientsAndTranslatorPanel({
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
   const [savingClient, setSavingClient] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   // Tradutor de Juridiquês
   const [techText, setTechText] = useState(
@@ -368,9 +403,13 @@ export function ClientsAndTranslatorPanel({
   const [translating, setTranslating] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const sync = profile.syncConfig;
+  const recipientEmail = profile.notificationEmail || profile.email;
+
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingClient(true);
+    setSyncNotice(null);
     try {
       const created = await jusApi.createClient({
         name,
@@ -381,6 +420,14 @@ export function ClientsAndTranslatorPanel({
         notes,
       });
       onClientCreated(created);
+      if (sync.icloudEnabled || sync.googleContactsEnabled) {
+        downloadClientsVCard([created], `contato-${created.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.vcf`);
+        setSyncNotice(
+          `Contato "${created.name}" salvo! Arquivo vCard (.vcf) gerado automaticamente para iPhone iCloud / Google Contatos.`
+        );
+      } else {
+        setSyncNotice(`Contato "${created.name}" cadastrado com sucesso!`);
+      }
       setName("");
       setDocument("");
       setEmail("");
@@ -406,15 +453,166 @@ export function ClientsAndTranslatorPanel({
     }
   };
 
-  const whatsappUrl =
-    translation && selectedClientPhone
-      ? `https://wa.me/${normalizeWhatsappDigits(selectedClientPhone)}?text=${encodeURIComponent(
-          translation.clientFriendlyMessage
-        )}`
-      : null;
+  const translatorShare = translation
+    ? buildWhatsappShareUrl(profile.whatsappConfig, {
+        targetType: "CLIENT",
+        recipientPhone: selectedClientPhone || undefined,
+        recipientName: selectedClientName || "Cliente",
+        customBody: translation.clientFriendlyMessage,
+      })
+    : null;
 
   return (
     <div className="space-y-6">
+      {/* Barra de Integração Automática: Google Contatos, Google Drive, iPhone iCloud e E-mail */}
+      <Card className="border-sky-200 bg-sky-50/40" data-testid="contacts-cloud-sync-card">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-sm text-sky-950">
+                <Cloud className="h-4 w-4 text-[#0088e8]" />
+                Integração de Contatos — Google Contatos, Google Drive, iPhone iCloud &amp; E-mail
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Sincronize sua base de clientes com Google Contatos (CSV), iPhone iCloud (vCard 3.0),
+                backup no Google Drive e envio automático por e-mail.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={sync.googleContactsEnabled ? "success" : "secondary"}>
+                Google Contatos
+              </Badge>
+              <Badge variant={sync.icloudEnabled ? "success" : "secondary"}>iPhone iCloud</Badge>
+              <Badge variant={sync.googleDriveEnabled ? "success" : "secondary"}>Google Drive</Badge>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.googleContactsEnabled}
+                onChange={(e) =>
+                  void onUpdateSyncConfig({ googleContactsEnabled: e.target.checked })
+                }
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Google Contatos</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.icloudEnabled}
+                onChange={(e) => void onUpdateSyncConfig({ icloudEnabled: e.target.checked })}
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">iPhone iCloud (.vcf)</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.googleDriveEnabled}
+                onChange={(e) => void onUpdateSyncConfig({ googleDriveEnabled: e.target.checked })}
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Backup Google Drive</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.autoGenerateEmailOnCreate}
+                onChange={(e) =>
+                  void onUpdateSyncConfig({ autoGenerateEmailOnCreate: e.target.checked })
+                }
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Resumo por E-mail</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadGoogleContactsCsv(clients);
+                void onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString() });
+                setSyncNotice(
+                  "CSV compatível com Google Contatos baixado! Importe em contacts.google.com."
+                );
+              }}
+            >
+              <Download className="h-3.5 w-3.5 text-[#0088e8]" />
+              Exportar Google Contatos (.csv)
+            </Button>
+            <a
+              href="https://contacts.google.com/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Abrir Google Contatos
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadClientsVCard(clients);
+                void onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString() });
+                setSyncNotice(
+                  "vCard 3.0 (.vcf) baixado! Toque no arquivo no iPhone ou abra no iCloud Contatos para sincronizar."
+                );
+              }}
+            >
+              <Smartphone className="h-3.5 w-3.5 text-slate-800" />
+              Sincronizar iPhone iCloud (.vcf)
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadGoogleDriveBackupBundle({ profile, events, clients });
+                void onUpdateSyncConfig({
+                  googleDriveEnabled: true,
+                  lastSyncedAt: new Date().toISOString(),
+                });
+                setSyncNotice("Backup JSON para Google Drive baixado com sucesso.");
+              }}
+            >
+              <HardDrive className="h-3.5 w-3.5 text-emerald-700" />
+              Backup Google Drive
+            </Button>
+            <a
+              href={buildGenericEmailUrl({
+                recipientEmail,
+                subject: `[JusMonitor] Lista de Contatos (${clients.length})`,
+                body:
+                  clients.length === 0
+                    ? "Nenhum contato cadastrado ainda."
+                    : clients
+                        .map(
+                          (c) =>
+                            `• ${c.name} (${c.type}) | Tel: ${c.phone} | E-mail: ${c.email || "—"}`
+                        )
+                        .join("\n"),
+              })}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Mail className="h-3.5 w-3.5 text-[#0088e8]" />
+              Enviar Lista por E-mail
+            </a>
+          </div>
+
+          {syncNotice && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-800">
+              {syncNotice}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Tradutor de Juridiquês estilo Astrea/Jux */}
       <Card className="border-indigo-200 bg-gradient-to-br from-white to-indigo-50/30">
         <CardHeader>
@@ -424,7 +622,7 @@ export function ClientsAndTranslatorPanel({
           </CardTitle>
           <CardDescription>
             Transforme movimentações técnicas dos tribunais em mensagens claras e acolhedoras para o
-            cliente — sem jamais inventar datas fatais.
+            cliente — usando a configuração da alça WhatsApp.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2 text-xs">
@@ -439,7 +637,7 @@ export function ClientsAndTranslatorPanel({
                 }}
                 className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
               >
-                <option value="">Cliente genérico</option>
+                <option value="">Cliente genérico / WhatsApp configurado</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
@@ -483,15 +681,23 @@ export function ClientsAndTranslatorPanel({
                     <Copy className="h-3.5 w-3.5" />
                     {copied ? "Copiado!" : "Copiar Texto"}
                   </Button>
-                  {whatsappUrl && (
+                  {translatorShare && profile.whatsappConfig.enabled && (
                     <a
-                      href={whatsappUrl}
+                      href={translatorShare.url}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={() =>
+                        onLogWhatsappShare({
+                          targetType: "CLIENT",
+                          recipientLabel: selectedClientName || profile.whatsappConfig.contactName || "Cliente",
+                          phoneDigits: translatorShare.digits,
+                          preview: translation.clientFriendlyMessage.slice(0, 80),
+                        })
+                      }
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-700"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      Enviar no WhatsApp
+                      Compartilhar no WhatsApp
                     </a>
                   )}
                 </div>
@@ -511,7 +717,7 @@ export function ClientsAndTranslatorPanel({
               Novo Cliente (CRM + Mascaramento LGPD)
             </CardTitle>
             <CardDescription>
-              CPF/CNPJ é automaticamente mascarado na camada de apresentação conforme LGPD.
+              Ao salvar, gera vCard automático para Google Contatos e iPhone iCloud (quando ativo).
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -575,38 +781,101 @@ export function ClientsAndTranslatorPanel({
 
         <Card className="lg:col-span-7">
           <CardHeader>
-            <CardTitle>Base de Clientes ({clients.length})</CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>Base de Clientes ({clients.length})</CardTitle>
+              <Button size="sm" variant="ghost" onClick={onGoToWhatsappConfig}>
+                <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                Config. WhatsApp
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-2.5 text-xs">
-            {clients.map((cl) => (
-              <div
-                key={cl.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-900">{cl.name}</span>
-                    <Badge variant="secondary">{cl.type}</Badge>
-                    <span className="font-mono text-[11px] text-slate-500">
-                      {cl.documentMasked}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-slate-500">
-                    {cl.phone} {cl.email ? `· ${cl.email}` : ""}
-                  </div>
-                  {cl.notes && <div className="mt-1 text-[11px] text-slate-600">{cl.notes}</div>}
-                </div>
-                <a
-                  href={`https://wa.me/${normalizeWhatsappDigits(cl.phone)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" />
-                  WhatsApp
-                </a>
+            {clients.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-slate-400">
+                Cadastre seu primeiro cliente ao lado para sincronizar com Google Contatos, iCloud e
+                WhatsApp.
               </div>
-            ))}
+            ) : (
+              clients.map((cl) => {
+                const waShare = buildWhatsappShareUrl(profile.whatsappConfig, {
+                  targetType: "CLIENT",
+                  recipientPhone: cl.phone,
+                  recipientName: cl.name,
+                  title: "Contato / Atualização do Escritório",
+                  dateTimeBr: new Date().toLocaleDateString("pt-BR"),
+                });
+                const emailHref = buildGenericEmailUrl({
+                  recipientEmail: cl.email || recipientEmail,
+                  subject: `[${profile.officeName || "JusMonitor"}] Contato Jurídico — ${cl.name}`,
+                  body: `Olá ${cl.name},\n\nEntramos em contato pelo sistema JusMonitor.\n\nAtenciosamente,\n${profile.lawyerName}${
+                    profile.contactPhone ? ` · ${profile.contactPhone}` : ""
+                  }`,
+                });
+
+                return (
+                  <div
+                    key={cl.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-900">{cl.name}</span>
+                        <Badge variant="secondary">{cl.type}</Badge>
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {cl.documentMasked}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {cl.phone} {cl.email ? `· ${cl.email}` : ""}
+                      </div>
+                      {cl.notes && <div className="mt-1 text-[11px] text-slate-600">{cl.notes}</div>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {profile.whatsappConfig.enabled && (
+                        <a
+                          href={waShare.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={() =>
+                            onLogWhatsappShare({
+                              targetType: "CLIENT",
+                              recipientLabel: cl.name,
+                              phoneDigits: waShare.digits,
+                              preview: waShare.message.slice(0, 80),
+                            })
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          WhatsApp
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadClientsVCard(
+                            [cl],
+                            `contato-${cl.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.vcf`
+                          )
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        title="Baixar vCard para iPhone iCloud / Google Contatos"
+                      >
+                        <Smartphone className="h-3.5 w-3.5" />
+                        iCloud/Google
+                      </button>
+                      <a
+                        href={emailHref}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Mail className="h-3.5 w-3.5 text-[#0088e8]" />
+                        E-mail
+                      </a>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </CardContent>
         </Card>
       </div>
@@ -615,24 +884,39 @@ export function ClientsAndTranslatorPanel({
 }
 
 /* =========================================================================
- * 3. AGENDA JURÍDICA & FINANCEIRO (ESTILO ASTREA INTEGRADO)
+ * 3. AGENDA JURÍDICA (GOOGLE AGENDA / ICLOUD / DRIVE / E-MAIL / WHATSAPP) & FINANCEIRO
  * ========================================================================= */
 export function AgendaAndFinancePanel({
+  profile,
   events,
   finance,
   processes,
+  clients,
   onEventCreated,
   onEventToggled,
   onFinanceCreated,
   onFinanceUpdated,
+  onUpdateSyncConfig,
+  onLogWhatsappShare,
+  onGoToWhatsappConfig,
 }: {
+  profile: WorkspaceProfile;
   events: ApiEventRecord[];
   finance: ApiFinancialRecord[];
   processes: ApiProcessRecord[];
+  clients: ApiClientRecord[];
   onEventCreated: (ev: ApiEventRecord) => void;
   onEventToggled: (ev: ApiEventRecord) => void;
   onFinanceCreated: (entry: ApiFinancialRecord) => void;
   onFinanceUpdated: (entry: ApiFinancialRecord) => void;
+  onUpdateSyncConfig: (patch: Partial<CloudSyncConfig>) => Promise<void>;
+  onLogWhatsappShare: (entry: {
+    targetType: "CLIENT" | "AGENDA" | "ALERT";
+    recipientLabel: string;
+    phoneDigits: string;
+    preview: string;
+  }) => void;
+  onGoToWhatsappConfig: () => void;
 }) {
   // Form Agenda
   const [evTitle, setEvTitle] = useState("");
@@ -641,6 +925,8 @@ export function AgendaAndFinancePanel({
   const [evTime, setEvTime] = useState("14:00");
   const [evLocation, setEvLocation] = useState("");
   const [evCnj, setEvCnj] = useState("");
+  const [lastCreatedEvent, setLastCreatedEvent] = useState<ApiEventRecord | null>(null);
+  const [agendaSyncNotice, setAgendaSyncNotice] = useState<string | null>(null);
 
   // Form Financeiro
   const [finClient, setFinClient] = useState("");
@@ -649,6 +935,9 @@ export function AgendaAndFinancePanel({
   const [finDirection, setFinDirection] = useState<"INCOME" | "EXPENSE">("INCOME");
   const [finAmount, setFinAmount] = useState("2500");
   const [finDue, setFinDue] = useState(new Date().toISOString().slice(0, 10));
+
+  const sync = profile.syncConfig;
+  const recipientEmail = profile.notificationEmail || profile.email;
 
   const totals = useMemo(() => {
     const received = finance
@@ -674,9 +963,18 @@ export function AgendaAndFinancePanel({
       startsAt: `${evDate}T${evTime}:00-03:00`,
       locationOrLink: evLocation || "Videoconferência / Fórum",
       cnjNumber: evCnj || undefined,
-      responsibleLawyer: "Dra. Camila Duarte",
+      responsibleLawyer: profile.lawyerName || "Dr(a). Responsável",
     });
     onEventCreated(created);
+    setLastCreatedEvent(created);
+    if (sync.autoGenerateCalendarOnCreate && (sync.icloudEnabled || sync.googleCalendarEnabled)) {
+      downloadEventIcs(created, recipientEmail);
+      setAgendaSyncNotice(
+        `Compromisso "${created.title}" agendado e arquivo .ics gerado automaticamente (iPhone iCloud / Google Agenda).`
+      );
+    } else {
+      setAgendaSyncNotice(`Compromisso "${created.title}" adicionado à agenda.`);
+    }
     setEvTitle("");
     setEvLocation("");
   };
@@ -699,6 +997,163 @@ export function AgendaAndFinancePanel({
 
   return (
     <div className="space-y-6">
+      {/* Painel de Integração Automática da Agenda: Google Agenda, Google Drive, iPhone iCloud e E-mail */}
+      <Card className="border-sky-200 bg-sky-50/40" data-testid="agenda-cloud-sync-card">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-sm text-sky-950">
+                <Cloud className="h-4 w-4 text-[#0088e8]" />
+                Integração Automática — Google Agenda, Google Drive, iPhone iCloud &amp; E-mail
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Gere automaticamente convites de agenda (.ics / Google Calendar) e notificações por
+                e-mail ({recipientEmail}), além de compartilhar no WhatsApp da agenda.
+              </CardDescription>
+            </div>
+            <Button size="sm" variant="outline" onClick={onGoToWhatsappConfig}>
+              <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+              WhatsApp: {profile.whatsappConfig.contactNumber || "Configurar"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.googleCalendarEnabled}
+                onChange={(e) =>
+                  void onUpdateSyncConfig({ googleCalendarEnabled: e.target.checked })
+                }
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Google Agenda</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.icloudEnabled}
+                onChange={(e) => void onUpdateSyncConfig({ icloudEnabled: e.target.checked })}
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">iPhone iCloud (.ics)</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.autoGenerateCalendarOnCreate}
+                onChange={(e) =>
+                  void onUpdateSyncConfig({ autoGenerateCalendarOnCreate: e.target.checked })
+                }
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Gerar Agenda Automático</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={sync.autoGenerateEmailOnCreate}
+                onChange={(e) =>
+                  void onUpdateSyncConfig({ autoGenerateEmailOnCreate: e.target.checked })
+                }
+                className="accent-[#0088e8]"
+              />
+              <span className="font-medium text-slate-800">Gerar E-mail Automático</span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadAllEventsIcs(events, recipientEmail);
+                void onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString() });
+                setAgendaSyncNotice(
+                  "Calendário completo (.ics) baixado — compatível com iPhone iCloud, Apple Calendar e Google Agenda."
+                );
+              }}
+            >
+              <Download className="h-3.5 w-3.5 text-[#0088e8]" />
+              Exportar Agenda Completa (.ics iCloud/Google)
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadGoogleDriveBackupBundle({ profile, events, clients });
+                void onUpdateSyncConfig({
+                  googleDriveEnabled: true,
+                  lastSyncedAt: new Date().toISOString(),
+                });
+                setAgendaSyncNotice("Backup da Agenda e Contatos para Google Drive baixado.");
+              }}
+            >
+              <HardDrive className="h-3.5 w-3.5 text-emerald-700" />
+              Backup Google Drive
+            </Button>
+            <a
+              href="https://drive.google.com/drive/my-drive"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Abrir Google Drive
+              <ExternalLink className="h-3 w-3" />
+            </a>
+            <a
+              href={buildGenericEmailUrl({
+                recipientEmail,
+                subject: `[JusMonitor] Resumo da Agenda Jurídica (${events.length} compromissos)`,
+                body:
+                  events.length === 0
+                    ? "Nenhum compromisso pendente."
+                    : events
+                        .map(
+                          (ev) =>
+                            `• ${formatDateTimeBr(ev.startsAt)} — ${ev.title} (${ev.locationOrLink})${
+                              ev.cnjNumber ? ` · CNJ: ${ev.cnjNumber}` : ""
+                            }`
+                        )
+                        .join("\n"),
+              })}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Mail className="h-3.5 w-3.5 text-[#0088e8]" />
+              Enviar Resumo por E-mail
+            </a>
+          </div>
+
+          {agendaSyncNotice && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-emerald-800">
+              <span>{agendaSyncNotice}</span>
+              {lastCreatedEvent && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={buildGoogleCalendarUrl(lastCreatedEvent, recipientEmail)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-7 items-center gap-1 rounded-md bg-[#0088e8] px-2 text-[11px] font-semibold text-white hover:bg-[#0077cc]"
+                  >
+                    + Google Agenda
+                  </a>
+                  {sync.autoGenerateEmailOnCreate && (
+                    <a
+                      href={buildEventEmailUrl(lastCreatedEvent, recipientEmail, profile)}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                    >
+                      <Mail className="h-3 w-3" />
+                      Disparar E-mail Agora
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Agenda */}
       <Card>
         <CardHeader>
@@ -773,40 +1228,111 @@ export function AgendaAndFinancePanel({
           </form>
 
           <div className="lg:col-span-7 space-y-2">
-            {events.map((ev) => (
-              <div
-                key={ev.id}
-                className={`flex items-start justify-between gap-3 rounded-lg border p-3 ${
-                  ev.completed ? "border-emerald-200 bg-emerald-50/40" : "border-slate-200 bg-white"
-                }`}
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary">{ev.type.replaceAll("_", " ")}</Badge>
-                    <span className="font-semibold text-slate-900">{ev.title}</span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-600">
-                    {formatDateTimeBr(ev.startsAt)} · {ev.locationOrLink}
-                  </div>
-                  {ev.cnjNumber && (
-                    <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                      CNJ: {ev.cnjNumber}
-                    </div>
-                  )}
-                </div>
-                <Button
-                  variant={ev.completed ? "outline" : "secondary"}
-                  size="sm"
-                  onClick={async () => {
-                    const updated = await jusApi.toggleEvent(ev.id);
-                    onEventToggled(updated);
-                  }}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {ev.completed ? "Realizado" : "Concluir"}
-                </Button>
+            {events.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-200 py-8 text-center text-slate-400">
+                Nenhum compromisso agendado ainda. Crie um ao lado para sincronizar com Google
+                Agenda, iPhone iCloud, E-mail e WhatsApp.
               </div>
-            ))}
+            ) : (
+              events.map((ev) => {
+                const waAgenda = buildWhatsappShareUrl(profile.whatsappConfig, {
+                  targetType: "AGENDA",
+                  recipientName: profile.whatsappConfig.contactName || profile.lawyerName,
+                  title: ev.title,
+                  dateTimeBr: formatDateTimeBr(ev.startsAt),
+                  location: ev.locationOrLink,
+                  cnjNumber: ev.cnjNumber,
+                });
+                const gcalHref = buildGoogleCalendarUrl(ev, recipientEmail);
+                const emailHref = buildEventEmailUrl(ev, recipientEmail, profile);
+
+                return (
+                  <div
+                    key={ev.id}
+                    className={`space-y-2.5 rounded-lg border p-3 ${
+                      ev.completed
+                        ? "border-emerald-200 bg-emerald-50/40"
+                        : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant="secondary">{ev.type.replaceAll("_", " ")}</Badge>
+                          <span className="font-semibold text-slate-900">{ev.title}</span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-600">
+                          {formatDateTimeBr(ev.startsAt)} · {ev.locationOrLink}
+                        </div>
+                        {ev.cnjNumber && (
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                            CNJ: {ev.cnjNumber}
+                          </div>
+                        )}
+                      </div>
+                      <Button
+                        variant={ev.completed ? "outline" : "secondary"}
+                        size="sm"
+                        onClick={async () => {
+                          const updated = await jusApi.toggleEvent(ev.id);
+                          onEventToggled(updated);
+                        }}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {ev.completed ? "Realizado" : "Concluir"}
+                      </Button>
+                    </div>
+
+                    {/* Ações de integração por compromisso */}
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+                      {profile.whatsappConfig.enabled && (
+                        <a
+                          href={waAgenda.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={() =>
+                            onLogWhatsappShare({
+                              targetType: "AGENDA",
+                              recipientLabel: ev.title,
+                              phoneDigits: waAgenda.digits,
+                              preview: waAgenda.message.slice(0, 80),
+                            })
+                          }
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3 w-3" />
+                          WhatsApp
+                        </a>
+                      )}
+                      <a
+                        href={gcalHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 text-[11px] font-medium text-[#0077cc] hover:bg-sky-100"
+                      >
+                        <CalendarDays className="h-3 w-3" />
+                        Google Agenda
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => downloadEventIcs(ev, recipientEmail)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Smartphone className="h-3 w-3" />
+                        iPhone iCloud (.ics)
+                      </button>
+                      <a
+                        href={emailHref}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Mail className="h-3 w-3 text-[#0088e8]" />
+                        E-mail
+                      </a>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </CardContent>
       </Card>

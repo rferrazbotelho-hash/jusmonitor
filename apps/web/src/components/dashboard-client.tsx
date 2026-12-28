@@ -24,6 +24,8 @@ import {
   type ApiProcessActivity,
   type ApiProcessRecord,
   type ApiScanLogRecord,
+  type CloudSyncConfig,
+  type WhatsappConfig,
   type WorkspaceProfile,
 } from "@/lib/api-client";
 import { formatDateBr, formatDateTimeBr } from "@/lib/utils";
@@ -62,6 +64,8 @@ import {
   AtendimentosPanel,
   IndicadoresPanel,
 } from "@/components/workspace/extra-modules";
+import { UserProfilePanel } from "@/components/workspace/user-profile-panel";
+import { WhatsappConfigPanel } from "@/components/workspace/whatsapp-config-panel";
 import {
   AlertCircle,
   AlertTriangle,
@@ -85,6 +89,7 @@ import {
   Lock,
   LogOut,
   Menu,
+  MessageCircle,
   Newspaper,
   Paperclip,
   Plus,
@@ -95,6 +100,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  UserCircle2,
   Users,
   Wand2,
   X,
@@ -111,6 +117,8 @@ type NavSection =
   | "documentos"
   | "indicadores"
   | "alertas"
+  | "whatsapp"
+  | "usuario"
   | "tribunais"
   | "usuarios";
 
@@ -147,6 +155,9 @@ export function DashboardClient() {
   const [profile, setProfile] = useState<WorkspaceProfile>({
     lawyerName: "Advogado(a) Responsável",
     email: "master@jusmonitor.local",
+    contactPhone: "",
+    notificationEmail: "master@jusmonitor.local",
+    officeName: "Escritório de Advocacia",
     oabNumber: "",
     oabUf: "MG",
     oabType: "ADVOGADO",
@@ -154,6 +165,31 @@ export function DashboardClient() {
     teamEmails: [],
     oabConfigured: false,
     onboardingCompleted: false,
+    whatsappConfig: {
+      enabled: true,
+      contactName: "Atendimento Jurídico",
+      contactNumber: "",
+      signature: "Equipe Jurídica JusMonitor",
+      autoAttachSignature: true,
+      clientTemplate:
+        "Olá {nome}, segue atualização do seu atendimento/processo ({cnj}):\n\n{titulo}\nData: {data}",
+      agendaTemplate:
+        "Olá {nome}, lembrete da Agenda Jurídica:\n\nCompromisso: {titulo}\nData/Hora: {data}\nLocal/Link: {local}\nProcesso: {cnj}",
+      shareLog: [],
+    },
+    syncConfig: {
+      googleCalendarEnabled: true,
+      googleContactsEnabled: true,
+      googleDriveEnabled: false,
+      icloudEnabled: true,
+      googleAccountEmail: "master@jusmonitor.local",
+      icloudEmail: "",
+      googleDriveFolderUrl: "",
+      autoGenerateCalendarOnCreate: true,
+      autoGenerateEmailOnCreate: true,
+      lastSyncedAt: null,
+    },
+    dismissedAlertIds: [],
   });
 
   const [processes, setProcesses] = useState<ApiProcessRecord[]>([]);
@@ -324,6 +360,71 @@ export function DashboardClient() {
     const unreviewed = scopedDeadlines.filter((d) => !d.conferido_por_humano).length;
     return { red, yellow, green, unreviewed };
   }, [scopedDeadlines]);
+
+  const unifiedAlertsCount = useMemo(() => {
+    const dismissed = new Set(profile.dismissedAlertIds ?? []);
+    const ids: string[] = [];
+    for (const dl of scopedDeadlines) {
+      if (dl.trafficLight === "RED" || dl.trafficLight === "OVERDUE" || !dl.conferido_por_humano) {
+        ids.push(`alert-dl-${dl.id}`);
+      }
+    }
+    for (const intim of scopedIntimations) ids.push(`alert-intim-${intim.id}`);
+    for (const mov of scopedMovements.slice(0, 12)) ids.push(`alert-mov-${mov.id}`);
+    for (const ev of events) if (!ev.completed) ids.push(`alert-ev-${ev.id}`);
+    for (const att of attendances) if (att.status !== "DONE") ids.push(`alert-att-${att.id}`);
+    for (const cl of clients.slice(0, 10)) ids.push(`alert-cli-${cl.id}`);
+    return ids.filter((id) => !dismissed.has(id)).length;
+  }, [
+    profile.dismissedAlertIds,
+    scopedDeadlines,
+    scopedIntimations,
+    scopedMovements,
+    events,
+    attendances,
+    clients,
+  ]);
+
+  const handleSaveProfile = async (patch: Partial<WorkspaceProfile>) => {
+    const updated = await jusApi.saveProfile(patch);
+    setProfile(updated);
+  };
+
+  const handleUpdateSyncConfig = async (patch: Partial<CloudSyncConfig>) => {
+    const updated = await jusApi.saveProfile({
+      syncConfig: { ...profile.syncConfig, ...patch },
+    });
+    setProfile(updated);
+  };
+
+  const handleSaveWhatsappConfig = async (config: WhatsappConfig) => {
+    const updated = await jusApi.saveProfile({ whatsappConfig: config });
+    setProfile(updated);
+  };
+
+  const handleLogWhatsappShare = (entry: {
+    targetType: "CLIENT" | "AGENDA" | "ALERT";
+    recipientLabel: string;
+    phoneDigits: string;
+    preview: string;
+  }) => {
+    const newItem = {
+      id: `wa-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ...entry,
+      sharedAt: new Date().toISOString(),
+    };
+    const nextLog = [newItem, ...(profile.whatsappConfig.shareLog ?? [])].slice(0, 30);
+    void jusApi
+      .saveProfile({
+        whatsappConfig: { ...profile.whatsappConfig, shareLog: nextLog },
+      })
+      .then((updated) => setProfile(updated));
+  };
+
+  const handleDismissAlert = (alertId: string) => {
+    const next = Array.from(new Set([...(profile.dismissedAlertIds ?? []), alertId]));
+    void jusApi.saveProfile({ dismissedAlertIds: next }).then((updated) => setProfile(updated));
+  };
 
   const navigateTo = (section: NavSection) => {
     setActiveNav(section);
@@ -497,7 +598,9 @@ export function DashboardClient() {
     { id: "financeiro", label: "Financeiro", icon: DollarSign },
     { id: "documentos", label: "Documentos", icon: Paperclip, badge: scopedDocuments.length },
     { id: "indicadores", label: "Indicadores", icon: BarChart3 },
-    { id: "alertas", label: "Alertas", icon: Bell, badge: metrics.unreviewed },
+    { id: "alertas", label: "Alertas", icon: Bell, badge: unifiedAlertsCount },
+    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+    { id: "usuario", label: "Usuário", icon: UserCircle2 },
     { id: "tribunais", label: "93 Tribunais & SHA-256", icon: Building2 },
     ...(session.role === "MASTER"
       ? [{ id: "usuarios" as const, label: "Usuários (Master)", icon: Shield }]
@@ -1114,9 +1217,11 @@ export function DashboardClient() {
 
                 {agendaSubTab === "compromissos" ? (
                   <AgendaAndFinancePanel
+                    profile={profile}
                     events={events}
                     finance={finance}
                     processes={scopedProcesses}
+                    clients={clients}
                     onEventCreated={(ev) =>
                       setEvents((prev) =>
                         [...prev, ev].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
@@ -1129,6 +1234,9 @@ export function DashboardClient() {
                     onFinanceUpdated={(entry) =>
                       setFinance((prev) => prev.map((f) => (f.id === entry.id ? entry : f)))
                     }
+                    onUpdateSyncConfig={handleUpdateSyncConfig}
+                    onLogWhatsappShare={handleLogWhatsappShare}
+                    onGoToWhatsappConfig={() => navigateTo("whatsapp")}
                   />
                 ) : (
                   <DeadlineCalculatorPanel
@@ -1150,9 +1258,14 @@ export function DashboardClient() {
                   Contatos &amp; Comunicação com Cliente
                 </h2>
                 <ClientsAndTranslatorPanel
+                  profile={profile}
                   clients={clients}
+                  events={events}
                   initialTechnicalText={translatorSeedText}
                   onClientCreated={(cl) => setClients((prev) => [cl, ...prev])}
+                  onUpdateSyncConfig={handleUpdateSyncConfig}
+                  onLogWhatsappShare={handleLogWhatsappShare}
+                  onGoToWhatsappConfig={() => navigateTo("whatsapp")}
                 />
               </div>
             )}
@@ -1400,9 +1513,11 @@ export function DashboardClient() {
               <div className="space-y-4">
                 <h2 className="text-2xl font-normal tracking-tight text-slate-900">Financeiro</h2>
                 <AgendaAndFinancePanel
+                  profile={profile}
                   events={events}
                   finance={finance}
                   processes={scopedProcesses}
+                  clients={clients}
                   onEventCreated={(ev) =>
                     setEvents((prev) =>
                       [...prev, ev].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
@@ -1415,6 +1530,9 @@ export function DashboardClient() {
                   onFinanceUpdated={(entry) =>
                     setFinance((prev) => prev.map((f) => (f.id === entry.id ? entry : f)))
                   }
+                  onUpdateSyncConfig={handleUpdateSyncConfig}
+                  onLogWhatsappShare={handleLogWhatsappShare}
+                  onGoToWhatsappConfig={() => navigateTo("whatsapp")}
                 />
               </div>
             )}
@@ -1443,16 +1561,46 @@ export function DashboardClient() {
               />
             )}
 
-            {/* 10. ALERTAS */}
+            {/* 10. ALERTAS UNIFICADOS (PROCESSOS + AGENDA + CONTATOS) */}
             {activeNav === "alertas" && (
               <AlertasPanel
+                profile={profile}
                 deadlines={scopedDeadlines}
                 intimations={scopedIntimations}
+                movements={scopedMovements}
+                events={events}
+                clients={clients}
+                attendances={attendances}
                 onGoToDeadlines={() => navigateTo("inicio")}
                 onGoToPublications={() => {
                   setPubSubTab("intimacoes");
                   navigateTo("publicacoes");
                 }}
+                onGoToAgenda={() => navigateTo("agenda")}
+                onGoToContacts={() => navigateTo("contatos")}
+                onGoToProcesses={() => navigateTo("processos")}
+                onDismissAlert={handleDismissAlert}
+                onLogWhatsappShare={handleLogWhatsappShare}
+              />
+            )}
+
+            {/* 10B. WHATSAPP (CONFIGURAÇÃO DE CONTATO PARA CLIENTES E AGENDA) */}
+            {activeNav === "whatsapp" && (
+              <WhatsappConfigPanel
+                profile={profile}
+                onSaveWhatsappConfig={handleSaveWhatsappConfig}
+              />
+            )}
+
+            {/* 10C. USUÁRIO (DADOS DO USUÁRIO, TELEFONE DE CONTATO E E-MAIL) */}
+            {activeNav === "usuario" && (
+              <UserProfilePanel
+                session={session}
+                profile={profile}
+                activeOabLabel={activeOabLabel}
+                onSaveProfile={handleSaveProfile}
+                onOpenOabModal={() => setOabModalOpen(true)}
+                onGoToWhatsapp={() => navigateTo("whatsapp")}
               />
             )}
 

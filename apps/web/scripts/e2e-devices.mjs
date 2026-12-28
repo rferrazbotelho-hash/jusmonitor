@@ -264,11 +264,44 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("pje-event-test-btn").click();
     await page.getByTestId("pje-event-response").getByText(/"pje-exchange"/).waitFor({ state: "visible" });
 
-    // 3E. Calculadora Determinística + Gestão de Usuários Master + Isolamento por Usuário + Desativação
+    // 3E. Agenda (Integrações Google/iCloud/Drive/Email/WhatsApp) + Calculadora Determinística
     await clickNav(page, "agenda", device);
+    await page.getByTestId("agenda-cloud-sync-card").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Agenda Integrações`);
     await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();
     await page.getByText("1º Dia do Prazo").waitFor({ state: "visible" });
+
+    // 3E-2. Contatos (Integrações Google Contatos/iCloud/Drive/Email/WhatsApp)
+    await clickNav(page, "contatos", device);
+    await page.getByTestId("contacts-cloud-sync-card").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Contatos Integrações`);
+
+    // 3E-3. Alça Usuário (dados do usuário, telefone de contato e e-mail)
+    await clickNav(page, "usuario", device);
+    await page.getByTestId("user-profile-panel").waitFor({ state: "visible" });
+    await page.getByTestId("user-profile-phone").fill("(31) 99888-7766");
+    await page.getByTestId("user-profile-save-btn").click();
+    await page.getByTestId("user-profile-saved-notice").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Alça Usuário`);
+
+    // 3E-4. Alça WhatsApp (contato oficial para clientes e agenda)
+    await clickNav(page, "whatsapp", device);
+    await page.getByTestId("whatsapp-config-panel").waitFor({ state: "visible" });
+    await page.getByTestId("whatsapp-contact-name").fill("Atendimento JusMonitor");
+    await page.getByTestId("whatsapp-contact-number").fill("(31) 99888-7766");
+    await page.getByTestId("whatsapp-save-btn").click();
+    await page.getByTestId("whatsapp-saved-notice").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Alça WhatsApp`);
+
+    // 3E-5. Alça Alertas unificados (Movimentação de Processos + Agenda + Contatos)
+    await clickNav(page, "alertas", device);
+    await page.getByTestId("alerts-unified-panel").waitFor({ state: "visible" });
+    await page.getByTestId("alerts-filter-processo").click();
+    await page.getByTestId("alerts-filter-agenda").click();
+    await page.getByTestId("alerts-filter-contato").click();
+    await page.getByTestId("alerts-filter-all").click();
+    await assertNoHorizontalOverflow(page, `${device.name} - Alça Alertas`);
 
     // 3F. Painel Master: ver usuários, criar novo usuário, resetar senha, validar acesso individual isolado e desativar acesso
     await clickNav(page, "usuarios", device);

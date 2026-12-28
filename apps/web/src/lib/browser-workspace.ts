@@ -100,9 +100,15 @@ function computeTrafficLight(dueDateIso: string, status: DeadlineStatus): Traffi
 export function buildBrowserSeedSnapshot(): DashboardSnapshot {
   const nowIso = new Date().toISOString();
 
+  const defaultEmail = activeUserDefaults.email || "usuario@jusmonitor.local";
+  const defaultLawyer = activeUserDefaults.displayName || "Advogado(a) Responsável";
+
   const profile: WorkspaceProfile = {
-    lawyerName: activeUserDefaults.displayName || "Advogado(a) Responsável",
-    email: activeUserDefaults.email || "usuario@jusmonitor.local",
+    lawyerName: defaultLawyer,
+    email: defaultEmail,
+    contactPhone: "",
+    notificationEmail: defaultEmail,
+    officeName: "Escritório de Advocacia",
     oabNumber: activeUserDefaults.oabNumber || "",
     oabUf: (activeUserDefaults.oabUf || "MG") as BrazilianUf,
     oabType: "ADVOGADO",
@@ -113,6 +119,31 @@ export function buildBrowserSeedSnapshot(): DashboardSnapshot {
     teamEmails: [],
     oabConfigured: false,
     onboardingCompleted: false,
+    whatsappConfig: {
+      enabled: true,
+      contactName: defaultLawyer,
+      contactNumber: "",
+      signature: `Atenciosamente,\n${defaultLawyer} · JusMonitor`,
+      autoAttachSignature: true,
+      clientTemplate:
+        "Olá {nome}, segue atualização do seu atendimento/processo ({cnj}):\n\n{titulo}\nData: {data}\n\nQualquer dúvida estou à disposição.",
+      agendaTemplate:
+        "Olá {nome}, lembrete da Agenda Jurídica:\n\nCompromisso: {titulo}\nData/Hora: {data}\nLocal/Link: {local}\nProcesso: {cnj}",
+      shareLog: [],
+    },
+    syncConfig: {
+      googleCalendarEnabled: true,
+      googleContactsEnabled: true,
+      googleDriveEnabled: false,
+      icloudEnabled: true,
+      googleAccountEmail: defaultEmail,
+      icloudEmail: "",
+      googleDriveFolderUrl: "",
+      autoGenerateCalendarOnCreate: true,
+      autoGenerateEmailOnCreate: true,
+      lastSyncedAt: null,
+    },
+    dismissedAlertIds: [],
   };
 
   const scanLogs: ApiScanLogRecord[] = [
@@ -168,7 +199,20 @@ function loadState(): DashboardSnapshot {
         return {
           ...seed,
           ...parsed,
-          profile: { ...seed.profile, ...(parsed.profile ?? {}) },
+          profile: {
+            ...seed.profile,
+            ...(parsed.profile ?? {}),
+            whatsappConfig: {
+              ...seed.profile.whatsappConfig,
+              ...(parsed.profile?.whatsappConfig ?? {}),
+              shareLog: parsed.profile?.whatsappConfig?.shareLog ?? [],
+            },
+            syncConfig: {
+              ...seed.profile.syncConfig,
+              ...(parsed.profile?.syncConfig ?? {}),
+            },
+            dismissedAlertIds: parsed.profile?.dismissedAlertIds ?? [],
+          },
           activities: parsed.activities ?? [],
           attendances: parsed.attendances ?? [],
           documents: parsed.documents ?? [],
@@ -458,7 +502,17 @@ export const browserWorkspace = {
 
   saveProfile(patch: Partial<WorkspaceProfile>): WorkspaceProfile {
     const state = loadState();
-    state.profile = { ...state.profile, ...patch };
+    state.profile = {
+      ...state.profile,
+      ...patch,
+      whatsappConfig: patch.whatsappConfig
+        ? { ...state.profile.whatsappConfig, ...patch.whatsappConfig }
+        : state.profile.whatsappConfig,
+      syncConfig: patch.syncConfig
+        ? { ...state.profile.syncConfig, ...patch.syncConfig }
+        : state.profile.syncConfig,
+      dismissedAlertIds: patch.dismissedAlertIds ?? state.profile.dismissedAlertIds,
+    };
     saveState(state);
     return state.profile;
   },
