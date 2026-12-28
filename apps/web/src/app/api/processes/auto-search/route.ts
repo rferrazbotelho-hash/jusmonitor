@@ -26,6 +26,7 @@ export async function POST(request: Request) {
     const result = await runAutomaticProcessSearch(parsed.data, {
       serverJusbrasilToken:
         process.env.JUSBRASIL_API_KEY || process.env.DIGESTO_API_TOKEN || "",
+      serverBuscaProcessosKey: process.env.BUSCAPROCESSOS_API_KEY || "",
     });
 
     return NextResponse.json(result, {

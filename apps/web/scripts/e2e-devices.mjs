@@ -260,10 +260,14 @@ async function runTestsForDevice(browser, device) {
     await page.getByText("Juntar contrato assinado E2E").waitFor({ state: "visible" });
     await page.getByTestId("process-detail-back").click();
 
-    // 3D. Integração DataJud CNJ (API Pública) + Jusbrasil + Padrão API PJe / SSO (Aba Publicações)
+    // 3D. Integração DataJud CNJ + BuscaProcessos SDK + Jusbrasil + Padrão API PJe / SSO (Aba Publicações)
     await clickNav(page, "publicacoes", device);
     await page.getByTestId("pub-subtab-datajud").click();
     await page.getByTestId("datajud-panel").waitFor({ state: "visible" });
+    await page.getByTestId("pub-subtab-buscaprocessos").click();
+    await page.getByTestId("buscaprocessos-panel").waitFor({ state: "visible" });
+    await page.getByTestId("buscaprocessos-balance-btn").click();
+    await page.getByTestId("buscaprocessos-notice").waitFor({ state: "visible" });
     await page.getByTestId("pub-subtab-jusbrasil").click();
     await page.getByTestId("jusbrasil-search-submit").click();
     await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });

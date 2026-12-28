@@ -14,3 +14,4 @@ export * from "./multi-search.js";
 export * from "./process-enrich.js";
 export * from "./pje-api-standard.js";
 export * from "./datajud-client.js";
+export * from "./buscaprocessos-connector.js";

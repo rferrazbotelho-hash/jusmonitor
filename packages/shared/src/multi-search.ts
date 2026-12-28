@@ -6,6 +6,7 @@ import {
   type BrazilianCourt,
 } from "./courts-catalog.js";
 import { resolveCourtPortalAccess } from "./court-portals.js";
+import { queryBuscaProcessosIntegration } from "./buscaprocessos-connector.js";
 import { resolveDataJudApiKey } from "./datajud-client.js";
 import { JUDICIAL_SYSTEMS, type CountingRegime, type JudicialSystem } from "./enums.js";
 import { queryJusbrasilIntegration } from "./jusbrasil-connector.js";
@@ -42,6 +43,8 @@ export const autoProcessSearchInputSchema = z.object({
   maxPages: z.number().int().min(1).max(20).default(10),
   /** Token opcional da API Jusbrasil / Digesto */
   jusbrasilApiToken: z.string().trim().max(512).optional(),
+  /** Chave opcional da API BuscaProcessos (@buscaprocessos/sdk) */
+  buscaProcessosApiKey: z.string().trim().max(512).optional(),
   /** URL oficial do tribunal PJe (.jus.br) para consulta autenticada (públicos + sigilosos) */
   pjeApiBaseUrl: z.string().trim().max(260).optional(),
   /** Bearer Token SSO PJe (sessão do advogado) — nunca persistido em disco/logs */
@@ -636,7 +639,7 @@ function mergeHit(
  */
 export async function runAutomaticProcessSearch(
   rawInput: AutoProcessSearchInput,
-  options?: { serverJusbrasilToken?: string }
+  options?: { serverJusbrasilToken?: string; serverBuscaProcessosKey?: string }
 ): Promise<AutoProcessSearchResponse> {
   const input = autoProcessSearchInputSchema.parse(rawInput);
   const searchedAt = new Date().toISOString();
@@ -811,7 +814,14 @@ export async function runAutomaticProcessSearch(
       input.includeConfidential && input.pjeApiBaseUrl?.trim() && input.pjeBearerToken?.trim()
     );
 
-    const [oabRes, jbRes, pjeSsoRes] = await Promise.all([
+    const effectiveBpKey = (
+      input.buscaProcessosApiKey ||
+      options?.serverBuscaProcessosKey ||
+      ""
+    ).trim();
+    const runBuscaProcessos = Boolean(effectiveBpKey && cleanOab.length > 0);
+
+    const [oabRes, jbRes, pjeSsoRes, bpRes] = await Promise.all([
       runDjen
         ? searchProcessesByOab({
             oabNumber: cleanOab,
@@ -841,7 +851,67 @@ export async function runAutomaticProcessSearch(
             uf: resolvedUf,
           })
         : Promise.resolve(null),
+      runBuscaProcessos
+        ? queryBuscaProcessosIntegration(
+            {
+              mode: "OAB",
+              oabNumber: cleanOab,
+              uf: resolvedUf,
+              apiKey: effectiveBpKey,
+            },
+            options?.serverBuscaProcessosKey
+          )
+        : Promise.resolve(null),
     ]);
+
+    if (bpRes) {
+      systemStatuses.push({
+        id: "BUSCAPROCESSOS",
+        label: "BuscaProcessos API (@buscaprocessos/sdk)",
+        status:
+          bpRes.mode === "API_LIVE"
+            ? bpRes.hits.length > 0
+              ? "LIVE_OK"
+              : "EMPTY"
+            : bpRes.mode === "NEEDS_API_KEY"
+              ? "NEEDS_TOKEN"
+              : "UNAVAILABLE",
+        hitsCount: bpRes.hits.length,
+        latencyMs: 0,
+        message: bpRes.notice,
+      });
+      for (const h of bpRes.hits) {
+        if (
+          targetCourt &&
+          (input.mode === "BY_COURT" || input.courtScope === "SINGLE_COURT") &&
+          h.courtAcronym.toUpperCase() !== targetCourt.acronym.toUpperCase()
+        ) {
+          continue;
+        }
+        mergeHit(hitsMap, {
+          id: h.id,
+          cnjNumber: h.cnjNumber,
+          checkDigitValid: h.checkDigitValid,
+          courtAcronym: h.courtAcronym,
+          courtName: h.courtName,
+          uf: h.uf,
+          system: h.system,
+          countingRegime: h.countingRegime,
+          courtUnit: h.courtUnit,
+          proceduralClass: h.proceduralClass,
+          subject: h.subject,
+          partiesSummary: h.partiesSummary,
+          filedOrPublishedAt: h.lastMovementAt,
+          excerpt: h.lastMovementSummary,
+          visibility: detectVisibilityFromText(h.lastMovementSummary),
+          sources: ["BUSCAPROCESSOS_API", h.system],
+          tokenA3LoginUrl: h.tokenA3LoginUrl,
+          publicConsultationUrl: h.publicConsultationUrl,
+          jusbrasilProcessUrl: h.jusbrasilProcessUrl,
+          sourceUrl: h.publicConsultationUrl,
+        });
+      }
+    }
 
     if (pjeSsoRes) {
       systemStatuses.push(pjeSsoRes.status);

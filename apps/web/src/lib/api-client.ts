@@ -3,6 +3,8 @@ import {
   type AutoProcessSearchInput,
   type AutoProcessSearchResponse,
   type BrazilianUf,
+  type BuscaProcessosInput,
+  type BuscaProcessosResponse,
   type CertificateAuthMode,
   type ClientType,
   type CountingRegime,
@@ -735,6 +737,13 @@ export const jusApi = {
 
   async searchDataJudPublic(body: DataJudSearchInput): Promise<DataJudSearchResponse> {
     return fetchJson<DataJudSearchResponse>("/api/cnj/datajud/search", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  async queryBuscaProcessos(body: BuscaProcessosInput): Promise<BuscaProcessosResponse> {
+    return fetchJson<BuscaProcessosResponse>("/api/integrations/buscaprocessos/search", {
       method: "POST",
       body: JSON.stringify(body),
     });

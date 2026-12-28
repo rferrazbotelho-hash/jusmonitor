@@ -56,6 +56,7 @@ import { AutoProcessSearchModal } from "@/components/workspace/auto-process-sear
 import { TokenA3Modal } from "@/components/workspace/token-a3-modal";
 import { JusbrasilPanel } from "@/components/workspace/jusbrasil-panel";
 import { DataJudPanel } from "@/components/workspace/datajud-panel";
+import { BuscaProcessosPanel } from "@/components/workspace/buscaprocessos-panel";
 import { PjeApiStandardPanel } from "@/components/workspace/pje-api-standard-panel";
 import { MasterUsersPanel } from "@/components/workspace/master-users-panel";
 import { ProcessesTableView } from "@/components/workspace/processes-table-view";
@@ -209,7 +210,7 @@ export function DashboardClient() {
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
   const [agendaSubTab, setAgendaSubTab] = useState<"compromissos" | "calculadora">("compromissos");
   const [pubSubTab, setPubSubTab] = useState<
-    "oab" | "datajud" | "jusbrasil" | "pje-api" | "intimacoes"
+    "oab" | "datajud" | "buscaprocessos" | "jusbrasil" | "pje-api" | "intimacoes"
   >("oab");
 
   const [autoSearchOpen, setAutoSearchOpen] = useState(false);
@@ -1393,6 +1394,18 @@ export function DashboardClient() {
                     </button>
                     <button
                       type="button"
+                      data-testid="pub-subtab-buscaprocessos"
+                      onClick={() => setPubSubTab("buscaprocessos")}
+                      className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
+                        pubSubTab === "buscaprocessos"
+                          ? "bg-white text-indigo-800 shadow-2xs"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      BuscaProcessos API
+                    </button>
+                    <button
+                      type="button"
                       data-testid="pub-subtab-jusbrasil"
                       onClick={() => setPubSubTab("jusbrasil")}
                       className={`rounded-md px-3 py-1.5 font-semibold cursor-pointer ${
@@ -1439,6 +1452,13 @@ export function DashboardClient() {
                   />
                 ) : pubSubTab === "datajud" ? (
                   <DataJudPanel
+                    existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
+                    onImportProcesses={handleImportAutoSearchHits}
+                  />
+                ) : pubSubTab === "buscaprocessos" ? (
+                  <BuscaProcessosPanel
+                    initialOabNumber={profile.oabNumber}
+                    initialUf={profile.oabUf}
                     existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
                     onImportProcesses={handleImportAutoSearchHits}
                   />
