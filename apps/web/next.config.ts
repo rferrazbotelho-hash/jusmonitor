@@ -3,7 +3,6 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   ...(process.env.DESKTOP_STANDALONE === "true" ? { output: "standalone" as const } : {}),
   transpilePackages: ["@jusmonitor/shared"],
-  serverExternalPackages: ["@buscaprocessos/sdk"],
   async headers() {
     return [
       {
