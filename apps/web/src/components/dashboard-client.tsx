@@ -584,33 +584,56 @@ export function DashboardClient() {
     );
   }
 
-  const NAV_ITEMS: ReadonlyArray<{
-    id: NavSection;
-    label: string;
-    icon: typeof LayoutDashboard;
-    badge?: number;
+  const NAV_GROUPS: ReadonlyArray<{
+    groupLabel: string;
+    items: ReadonlyArray<{
+      id: NavSection;
+      label: string;
+      icon: typeof LayoutDashboard;
+      badge?: number;
+    }>;
   }> = [
-    { id: "inicio", label: "Página inicial", icon: LayoutDashboard },
     {
-      id: "agenda",
-      label: "Agenda & Prazos",
-      icon: CalendarDays,
-      badge: events.filter((e) => !e.completed).length,
+      groupLabel: "Principal",
+      items: [
+        { id: "inicio", label: "Página inicial", icon: LayoutDashboard },
+        { id: "processos", label: "Processos e casos", icon: FolderOpen, badge: scopedProcesses.length },
+        {
+          id: "agenda",
+          label: "Agenda & Prazos",
+          icon: CalendarDays,
+          badge: events.filter((e) => !e.completed).length,
+        },
+        { id: "alertas", label: "Alertas", icon: Bell, badge: unifiedAlertsCount },
+      ],
     },
-    { id: "contatos", label: "Contatos", icon: Users },
-    { id: "atendimentos", label: "Atendimentos", icon: Handshake },
-    { id: "processos", label: "Processos e casos", icon: FolderOpen, badge: scopedProcesses.length },
-    { id: "publicacoes", label: "Publicações & OAB", icon: Newspaper, badge: scopedIntimations.length },
-    { id: "financeiro", label: "Financeiro", icon: DollarSign },
-    { id: "documentos", label: "Documentos", icon: Paperclip, badge: scopedDocuments.length },
-    { id: "indicadores", label: "Indicadores", icon: BarChart3 },
-    { id: "alertas", label: "Alertas", icon: Bell, badge: unifiedAlertsCount },
-    { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-    { id: "usuario", label: "Usuário", icon: UserCircle2 },
-    { id: "tribunais", label: "93 Tribunais & SHA-256", icon: Building2 },
-    ...(session.role === "MASTER"
-      ? [{ id: "usuarios" as const, label: "Usuários (Master)", icon: Shield }]
-      : []),
+    {
+      groupLabel: "Relacionamento",
+      items: [
+        { id: "contatos", label: "Contatos", icon: Users },
+        { id: "atendimentos", label: "Atendimentos", icon: Handshake },
+        { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+      ],
+    },
+    {
+      groupLabel: "Pesquisa & Gestão",
+      items: [
+        { id: "publicacoes", label: "Publicações & OAB", icon: Newspaper, badge: scopedIntimations.length },
+        { id: "documentos", label: "Documentos", icon: Paperclip, badge: scopedDocuments.length },
+        { id: "financeiro", label: "Financeiro", icon: DollarSign },
+        { id: "indicadores", label: "Indicadores", icon: BarChart3 },
+      ],
+    },
+    {
+      groupLabel: "Conta & Sistema",
+      items: [
+        { id: "usuario", label: "Usuário", icon: UserCircle2 },
+        { id: "tribunais", label: "93 Tribunais & SHA-256", icon: Building2 },
+        ...(session.role === "MASTER"
+          ? [{ id: "usuarios" as const, label: "Usuários (Master)", icon: Shield }]
+          : []),
+      ],
+    },
   ];
 
   return (
@@ -831,45 +854,54 @@ export function DashboardClient() {
             mobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
           } ${sidebarCollapsed ? "w-16" : "w-56"}`}
         >
-          <nav aria-label="Menu Lateral" className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`nav-${item.id}`}
-                  onClick={() => navigateTo(item.id)}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                    isActive
-                      ? "bg-[#e8f4fe] text-[#0077cc] font-semibold"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        isActive ? "text-[#0088e8]" : "text-slate-500"
-                      }`}
-                    />
-                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                  </span>
-                  {!sidebarCollapsed && typeof item.badge === "number" && item.badge > 0 && (
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                        item.id === "alertas"
-                          ? "bg-red-100 text-red-700"
-                          : "bg-slate-100 text-slate-600"
+          <nav aria-label="Menu Lateral" className="flex-1 overflow-y-auto px-2 py-3 space-y-3">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.groupLabel} className="space-y-0.5">
+                {!sidebarCollapsed && (
+                  <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {group.groupLabel}
+                  </div>
+                )}
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`nav-${item.id}`}
+                      onClick={() => navigateTo(item.id)}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+                        isActive
+                          ? "bg-[#e8f4fe] text-[#0077cc] font-semibold"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       }`}
                     >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            isActive ? "text-[#0088e8]" : "text-slate-500"
+                          }`}
+                        />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!sidebarCollapsed && typeof item.badge === "number" && item.badge > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                            item.id === "alertas"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="border-t border-slate-200 p-2 space-y-1">
@@ -978,9 +1010,66 @@ export function DashboardClient() {
                   </div>
                 </div>
 
-                {/* KPIs Farol */}
+                {/* Ações Rápidas em 1 Clique */}
+                <section
+                  data-testid="home-quick-actions"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("processos")}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-[#0088e8] hover:bg-sky-50/40 transition-colors cursor-pointer"
+                  >
+                    <FolderOpen className="h-4 w-4 shrink-0 text-[#0088e8]" />
+                    <span className="truncate">Processos (93 Trib.)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("agenda")}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-[#0088e8] hover:bg-sky-50/40 transition-colors cursor-pointer"
+                  >
+                    <CalendarDays className="h-4 w-4 shrink-0 text-indigo-600" />
+                    <span className="truncate">Agenda &amp; iCloud</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("contatos")}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-[#0088e8] hover:bg-sky-50/40 transition-colors cursor-pointer"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span className="truncate">Contatos &amp; CRM</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("alertas")}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-red-300 hover:bg-red-50/30 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <Bell className="h-4 w-4 shrink-0 text-red-600" />
+                      <span className="truncate">Alertas</span>
+                    </span>
+                    {unifiedAlertsCount > 0 && (
+                      <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                        {unifiedAlertsCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo("whatsapp")}
+                    className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors cursor-pointer"
+                  >
+                    <MessageCircle className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span className="truncate">Config. WhatsApp</span>
+                  </button>
+                </section>
+
+                {/* KPIs Farol (clicáveis para navegação direta) */}
                 <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                  <Card className="border-l-4 border-l-red-600">
+                  <Card
+                    onClick={() => navigateTo("alertas")}
+                    className="border-l-4 border-l-red-600 cursor-pointer hover:shadow-sm transition-shadow"
+                  >
                     <CardHeader className="p-4 pb-1">
                       <CardDescription className="flex items-center justify-between text-red-700 font-medium text-xs">
                         Farol Vermelho
@@ -993,7 +1082,10 @@ export function DashboardClient() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-l-4 border-l-amber-500">
+                  <Card
+                    onClick={() => navigateTo("agenda")}
+                    className="border-l-4 border-l-amber-500 cursor-pointer hover:shadow-sm transition-shadow"
+                  >
                     <CardHeader className="p-4 pb-1">
                       <CardDescription className="flex items-center justify-between text-amber-800 font-medium text-xs">
                         Farol Amarelo
@@ -1006,7 +1098,10 @@ export function DashboardClient() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-l-4 border-l-emerald-600">
+                  <Card
+                    onClick={() => navigateTo("processos")}
+                    className="border-l-4 border-l-emerald-600 cursor-pointer hover:shadow-sm transition-shadow"
+                  >
                     <CardHeader className="p-4 pb-1">
                       <CardDescription className="flex items-center justify-between text-emerald-800 font-medium text-xs">
                         Processos da OAB
@@ -1019,7 +1114,10 @@ export function DashboardClient() {
                     </CardContent>
                   </Card>
 
-                  <Card className="border-l-4 border-l-[#0088e8]">
+                  <Card
+                    onClick={() => setOnlyUnreviewed((v) => !v)}
+                    className="border-l-4 border-l-[#0088e8] cursor-pointer hover:shadow-sm transition-shadow"
+                  >
                     <CardHeader className="p-4 pb-1">
                       <CardDescription className="flex items-center justify-between text-slate-700 font-medium text-xs">
                         Sem Conferência
@@ -1082,6 +1180,43 @@ export function DashboardClient() {
 
                 {/* Lista de Prazos */}
                 <div className="space-y-3">
+                  {filteredDeadlines.length === 0 && (
+                    <Card className="border-dashed border-slate-300 bg-white">
+                      <CardContent className="flex flex-col items-center justify-center gap-3 py-10 text-center text-xs">
+                        <Scale className="h-8 w-8 text-[#0088e8]/70" />
+                        <div className="space-y-1">
+                          <div className="text-sm font-semibold text-slate-800">
+                            Nenhum prazo pendente no Farol
+                          </div>
+                          <p className="max-w-md text-slate-500">
+                            Importe seus processos reais nos 93 tribunais ou calcule seu primeiro
+                            prazo determinístico (CPC / CLT / CPP) na Calculadora.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <Button
+                            size="sm"
+                            onClick={() => navigateTo("processos")}
+                            className="bg-[#0088e8] border-[#0088e8] hover:bg-[#0077cc]"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Importar Processos (93 Tribunais)
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setAgendaSubTab("calculadora");
+                              navigateTo("agenda");
+                            }}
+                          >
+                            <Calculator className="h-3.5 w-3.5" />
+                            Abrir Calculadora de Prazos
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
                   {filteredDeadlines.map((item) => (
                     <Card key={item.id} className="overflow-hidden">
                       <div className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
@@ -1282,6 +1417,7 @@ export function DashboardClient() {
 
                 {agendaSubTab === "compromissos" ? (
                   <AgendaAndFinancePanel
+                    section="AGENDA_ONLY"
                     profile={profile}
                     events={events}
                     finance={finance}
@@ -1618,6 +1754,7 @@ export function DashboardClient() {
               <div className="space-y-4">
                 <h2 className="text-2xl font-normal tracking-tight text-slate-900">Financeiro</h2>
                 <AgendaAndFinancePanel
+                  section="FINANCE_ONLY"
                   profile={profile}
                   events={events}
                   finance={finance}
@@ -1807,8 +1944,19 @@ export function DashboardClient() {
                 icon: FolderOpen,
                 badge: scopedProcesses.length,
               },
-              { id: "documentos", label: "Docs", icon: Paperclip },
-              { id: "publicacoes", label: "OAB/PJe", icon: Newspaper },
+              {
+                id: "agenda",
+                label: "Agenda",
+                icon: CalendarDays,
+                badge: events.filter((e) => !e.completed).length,
+              },
+              {
+                id: "alertas",
+                label: "Alertas",
+                icon: Bell,
+                badge: unifiedAlertsCount,
+                isAlert: true,
+              },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -1826,7 +1974,11 @@ export function DashboardClient() {
                 <Icon className="h-5 w-5" />
                 <span>{item.label}</span>
                 {"badge" in item && item.badge > 0 && (
-                  <span className="absolute top-1.5 right-3 rounded-full bg-[#0088e8] px-1.5 text-[9px] font-bold text-white">
+                  <span
+                    className={`absolute top-1.5 right-3 rounded-full px-1.5 text-[9px] font-bold text-white ${
+                      "isAlert" in item && item.isAlert ? "bg-red-600" : "bg-[#0088e8]"
+                    }`}
+                  >
                     {item.badge}
                   </span>
                 )}

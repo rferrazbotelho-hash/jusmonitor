@@ -887,6 +887,7 @@ export function ClientsAndTranslatorPanel({
  * 3. AGENDA JURÍDICA (GOOGLE AGENDA / ICLOUD / DRIVE / E-MAIL / WHATSAPP) & FINANCEIRO
  * ========================================================================= */
 export function AgendaAndFinancePanel({
+  section = "BOTH",
   profile,
   events,
   finance,
@@ -900,6 +901,7 @@ export function AgendaAndFinancePanel({
   onLogWhatsappShare,
   onGoToWhatsappConfig,
 }: {
+  section?: "BOTH" | "AGENDA_ONLY" | "FINANCE_ONLY";
   profile: WorkspaceProfile;
   events: ApiEventRecord[];
   finance: ApiFinancialRecord[];
@@ -995,9 +997,14 @@ export function AgendaAndFinancePanel({
     setFinDesc("");
   };
 
+  const showAgenda = section !== "FINANCE_ONLY";
+  const showFinance = section !== "AGENDA_ONLY";
+
   return (
     <div className="space-y-6">
-      {/* Painel de Integração Automática da Agenda: Google Agenda, Google Drive, iPhone iCloud e E-mail */}
+      {showAgenda && (
+        <>
+          {/* Painel de Integração Automática da Agenda: Google Agenda, Google Drive, iPhone iCloud e E-mail */}
       <Card className="border-sky-200 bg-sky-50/40" data-testid="agenda-cloud-sync-card">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1336,8 +1343,11 @@ export function AgendaAndFinancePanel({
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
 
       {/* Financeiro Jurídico */}
+      {showFinance && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -1472,6 +1482,7 @@ export function AgendaAndFinancePanel({
           </div>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

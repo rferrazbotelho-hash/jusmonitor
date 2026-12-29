@@ -278,6 +278,18 @@ export function ProcessesTableView({
         onOpenAutoSearchModal={onOpenAutoSearch}
       />
 
+      {/* Separador visual claro: Minha Carteira Importada */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-bold text-slate-800">
+            Minha Carteira Importada ({processes.length})
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            Gerencie prazos, documentos, tarefas e históricos dos seus processos ativos
+          </span>
+        </div>
+      </div>
+
       {/* Barra de Busca + Etiquetas + ATIVOS (Fiel à Imagem 4) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="relative flex-1">
