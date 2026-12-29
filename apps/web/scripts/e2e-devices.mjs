@@ -315,9 +315,11 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("user-profile-saved-notice").waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Alça Usuário`);
 
-    // 3E-4. Alça WhatsApp (contato oficial para clientes e agenda)
+    // 3E-4. Alça WhatsApp (espelho Web + API interna + configuração simplificada)
     await clickNav(page, "whatsapp", device);
     await page.getByTestId("whatsapp-config-panel").waitFor({ state: "visible" });
+    await page.getByTestId("whatsapp-open-mirror-btn").waitFor({ state: "visible" });
+    await page.getByTestId("whatsapp-tab-config").click();
     await page.getByTestId("whatsapp-contact-name").fill("Atendimento JusMonitor");
     await page.getByTestId("whatsapp-contact-number").fill("(31) 99888-7766");
     await page.getByTestId("whatsapp-save-btn").click();

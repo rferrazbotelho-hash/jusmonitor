@@ -134,6 +134,10 @@ export interface WhatsappConfig {
   autoAttachSignature: boolean;
   clientTemplate: string;
   agendaTemplate: string;
+  apiProvider?: "DIRECT_WEB" | "META_CLOUD" | "EVOLUTION_API";
+  metaPhoneNumberId?: string;
+  evolutionBaseUrl?: string;
+  evolutionInstance?: string;
   shareLog: WhatsappShareLogItem[];
 }
 
@@ -770,6 +774,40 @@ export const jusApi = {
       signal: AbortSignal.timeout(3000),
     });
     return (await res.json()) as { launched: boolean; message: string };
+  },
+
+  async sendWhatsappInternal(body: {
+    provider: "META_CLOUD" | "EVOLUTION_API";
+    toPhoneDigits: string;
+    message: string;
+    metaPhoneNumberId?: string;
+    metaAccessToken?: string;
+    evolutionBaseUrl?: string;
+    evolutionInstance?: string;
+    evolutionApiKey?: string;
+  }): Promise<{ ok: boolean; message: string; messageId?: string | null; sentAt?: string }> {
+    return fetchJson<{ ok: boolean; message: string; messageId?: string | null; sentAt?: string }>(
+      "/api/integrations/whatsapp/send",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    );
+  },
+
+  async openDesktopWhatsappMirror(): Promise<{ opened: boolean; notice: string }> {
+    try {
+      const res = await fetch("http://127.0.0.1:43110/agent/whatsapp/open-mirror", {
+        method: "POST",
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        return (await res.json()) as { opened: boolean; notice: string };
+      }
+    } catch {
+      // fallback para navegador
+    }
+    return { opened: false, notice: "Desktop offline — abrindo janela lateral do WhatsApp Web." };
   },
 
   async checkConfidentialA3Access(params?: {

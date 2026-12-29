@@ -68,6 +68,7 @@ import {
 } from "@/components/workspace/extra-modules";
 import { UserProfilePanel } from "@/components/workspace/user-profile-panel";
 import { WhatsappConfigPanel } from "@/components/workspace/whatsapp-config-panel";
+import { GoogleStyleCalendar } from "@/components/workspace/google-style-calendar";
 import {
   AlertCircle,
   AlertTriangle,
@@ -738,29 +739,8 @@ export function DashboardClient() {
           )}
         </div>
 
-        {/* Ações Rápidas + OAB Ativa + Sair */}
+        {/* Ações Rápidas Limpas: Anti-Ciência + OAB + Relatório A4 + Sair */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => navigateTo("contatos")}
-            title="IA — Tradutor de Juridiquês"
-            className="hidden h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 sm:flex cursor-pointer"
-          >
-            <Sparkles className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedProcessId(null);
-              navigateTo("processos");
-            }}
-            title="Novo processo"
-            className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 sm:flex cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
-
           <button
             type="button"
             data-testid="anti-ciencia-toggle"
@@ -1416,11 +1396,10 @@ export function DashboardClient() {
                 </div>
 
                 {agendaSubTab === "compromissos" ? (
-                  <AgendaAndFinancePanel
-                    section="AGENDA_ONLY"
+                  <GoogleStyleCalendar
                     profile={profile}
                     events={events}
-                    finance={finance}
+                    deadlines={scopedDeadlines}
                     processes={scopedProcesses}
                     clients={clients}
                     onEventCreated={(ev) =>
@@ -1431,13 +1410,8 @@ export function DashboardClient() {
                     onEventToggled={(ev) =>
                       setEvents((prev) => prev.map((e) => (e.id === ev.id ? ev : e)))
                     }
-                    onFinanceCreated={(entry) => setFinance((prev) => [entry, ...prev])}
-                    onFinanceUpdated={(entry) =>
-                      setFinance((prev) => prev.map((f) => (f.id === entry.id ? entry : f)))
-                    }
                     onUpdateSyncConfig={handleUpdateSyncConfig}
                     onLogWhatsappShare={handleLogWhatsappShare}
-                    onGoToWhatsappConfig={() => navigateTo("whatsapp")}
                   />
                 ) : (
                   <DeadlineCalculatorPanel
@@ -1826,11 +1800,14 @@ export function DashboardClient() {
               />
             )}
 
-            {/* 10B. WHATSAPP (CONFIGURAÇÃO DE CONTATO PARA CLIENTES E AGENDA) */}
+            {/* 10B. WHATSAPP (CENTRAL SIMPLIFICADA + ESPELHO WEB + API INTERNA) */}
             {activeNav === "whatsapp" && (
               <WhatsappConfigPanel
                 profile={profile}
+                clients={clients}
+                processes={scopedProcesses}
                 onSaveWhatsappConfig={handleSaveWhatsappConfig}
+                onLogWhatsappShare={handleLogWhatsappShare}
               />
             )}
 
