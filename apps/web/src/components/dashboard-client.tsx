@@ -69,6 +69,7 @@ import {
 import { UserProfilePanel } from "@/components/workspace/user-profile-panel";
 import { WhatsappConfigPanel } from "@/components/workspace/whatsapp-config-panel";
 import { GoogleStyleCalendar } from "@/components/workspace/google-style-calendar";
+import { OabDiscoveredProcessesPanel } from "@/components/workspace/oab-discovered-processes-panel";
 import {
   AlertCircle,
   AlertTriangle,
@@ -669,7 +670,10 @@ export function DashboardClient() {
         {/* Busca Global */}
         <div className="relative hidden max-w-md flex-1 sm:block">
           <input
-            type="text"
+            type="search"
+            name="jusmonitor_global_search"
+            autoComplete="off"
+            data-lpignore="true"
             data-testid="global-omnisearch"
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
@@ -934,10 +938,13 @@ export function DashboardClient() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {activeNav !== "processos" && (
+                  {activeNav !== "publicacoes" && (
                     <button
                       type="button"
-                      onClick={() => navigateTo("processos")}
+                      onClick={() => {
+                        setPubSubTab("oab");
+                        navigateTo("publicacoes");
+                      }}
                       className="rounded-md bg-red-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-700 cursor-pointer"
                     >
                       Ver Pesquisa Profunda
@@ -1009,7 +1016,7 @@ export function DashboardClient() {
                     className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-left text-xs font-semibold text-slate-800 hover:border-[#0088e8] hover:bg-sky-50/40 transition-colors cursor-pointer"
                   >
                     <CalendarDays className="h-4 w-4 shrink-0 text-indigo-600" />
-                    <span className="truncate">Agenda &amp; iCloud</span>
+                    <span className="truncate">Agenda &amp; Prazos</span>
                   </button>
                   <button
                     type="button"
@@ -1176,7 +1183,10 @@ export function DashboardClient() {
                         <div className="flex flex-wrap justify-center gap-2">
                           <Button
                             size="sm"
-                            onClick={() => navigateTo("processos")}
+                            onClick={() => {
+                              setPubSubTab("oab");
+                              navigateTo("publicacoes");
+                            }}
                             className="bg-[#0088e8] border-[#0088e8] hover:bg-[#0077cc]"
                           >
                             <FolderOpen className="h-3.5 w-3.5" />
@@ -1410,6 +1420,9 @@ export function DashboardClient() {
                     onEventToggled={(ev) =>
                       setEvents((prev) => prev.map((e) => (e.id === ev.id ? ev : e)))
                     }
+                    onEventDeleted={(id) =>
+                      setEvents((prev) => prev.filter((e) => e.id !== id))
+                    }
                     onUpdateSyncConfig={handleUpdateSyncConfig}
                     onLogWhatsappShare={handleLogWhatsappShare}
                   />
@@ -1504,11 +1517,6 @@ export function DashboardClient() {
                 <ProcessesTableView
                   processes={scopedProcesses}
                   clients={clients}
-                  oabNumber={profile.oabNumber}
-                  oabUf={profile.oabUf}
-                  lawyerName={activeLawyerDisplayName}
-                  antiCienciaOn={antiCienciaOn}
-                  deepSearchTrigger={deepSearchTrigger}
                   onSelectProcess={(proc) => setSelectedProcessId(proc.id)}
                   onProcessCreated={(proc) => setProcesses((prev) => [proc, ...prev])}
                   onProcessUpdated={(updated) =>
@@ -1516,11 +1524,10 @@ export function DashboardClient() {
                       prev.map((p) => (p.id === updated.id ? updated : p))
                     )
                   }
-                  onImportProcesses={handleImportAutoSearchHits}
                   onOpenAutoSearch={() => setAutoSearchOpen(true)}
                   onOpenTokenA3={(proc) => setTokenA3Process(proc)}
                   onOpenOabSearch={() => {
-                    setPubSubTab("jusbrasil");
+                    setPubSubTab("oab");
                     navigateTo("publicacoes");
                   }}
                   onOpenReport={() => setReportOpen(true)}
@@ -1617,12 +1624,25 @@ export function DashboardClient() {
                 </div>
 
                 {pubSubTab === "oab" ? (
-                  <OabSearchPanel
-                    existingProcesses={scopedProcesses}
-                    initialOabNumber={profile.oabNumber}
-                    initialUf={profile.oabUf}
-                    onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
-                  />
+                  <div className="space-y-5">
+                    <OabDiscoveredProcessesPanel
+                      oabNumber={profile.oabNumber}
+                      oabUf={profile.oabUf}
+                      lawyerName={activeLawyerDisplayName}
+                      antiCienciaOn={antiCienciaOn}
+                      deepSearchTrigger={deepSearchTrigger}
+                      existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
+                      onImportProcesses={handleImportAutoSearchHits}
+                      onOpenTokenA3={(proc) => setTokenA3Process(proc)}
+                      onOpenAutoSearchModal={() => setAutoSearchOpen(true)}
+                    />
+                    <OabSearchPanel
+                      existingProcesses={scopedProcesses}
+                      initialOabNumber={profile.oabNumber}
+                      initialUf={profile.oabUf}
+                      onProcessImported={(proc) => setProcesses((prev) => [proc, ...prev])}
+                    />
+                  </div>
                 ) : pubSubTab === "datajud" ? (
                   <DataJudPanel
                     existingCnjNumbers={scopedProcesses.map((p) => p.cnjNumber)}
@@ -1654,7 +1674,7 @@ export function DashboardClient() {
                         <BellOff className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
                         <div>
                           <div className="font-semibold">
-                            Proteção Anti-Ciência Universal (`READ_ONLY_SAFE_MODE = true`)
+                            Proteção Anti-Ciência Universal
                           </div>
                           <p className="mt-0.5 leading-relaxed text-emerald-900">
                             Nenhuma intimação foi aberta automaticamente.

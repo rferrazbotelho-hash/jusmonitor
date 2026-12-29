@@ -225,15 +225,14 @@ async function runTestsForDevice(browser, device) {
     console.log(`  ✓ Teste 2 (Upload c/ descrição + Contratos + Modelos Clientes + Isolamento por OAB) PASSOU`);
 
     // ---------------------------------------------------------
-    // TESTE 3: Busca Automática Multi-Sistemas + Token A3 (Download/Anexo Docs) + Jusbrasil + Processos + Calculadora + Logout
+    // TESTE 3: Processos (apenas Minha Carteira) + Busca Automática + Token A3 + Publicações/OAB (93 tribunais) + Jusbrasil + Agenda (Criar/Apagar) + Logout
     // ---------------------------------------------------------
     await clickNav(page, "processos", device);
-    // Valida painel integrado obrigatório na alça Processos e Casos (Cobertura 93/93 tribunais + seleção/importação)
-    await page.getByTestId("oab-93-courts-discovery").waitFor({ state: "visible" });
-    await page.getByTestId("coverage-93-badge").waitFor({ state: "visible" });
-    await page.getByTestId("toggle-93-branches-btn").click();
-    await page.getByTestId("branches-93-grid").waitFor({ state: "visible" });
-    await assertNoHorizontalOverflow(page, `${device.name} - Painel 93 Tribunais Processos e Casos`);
+    // Garante que "Processos Localizados para OAB" foi removido de Processos e Casos (apenas Minha Carteira)
+    if ((await page.getByTestId("oab-93-courts-discovery").count()) !== 0) {
+      throw new Error("oab-93-courts-discovery não deve aparecer na aba Processos e Casos!");
+    }
+    await assertNoHorizontalOverflow(page, `${device.name} - Processos e Casos Minha Carteira`);
 
     // 3A. Busca Automática Multi-Sistemas (3 passos Em lote pela OAB + 100% visíveis + Restrições/Sigilosos)
     await page.getByTestId("btn-auto-search").click();
@@ -276,8 +275,18 @@ async function runTestsForDevice(browser, device) {
     await page.getByText("Juntar contrato assinado E2E").waitFor({ state: "visible" });
     await page.getByTestId("process-detail-back").click();
 
-    // 3D. Integração DataJud CNJ + MCP Jurídico Brasil + Jusbrasil + Padrão API PJe / SSO (Aba Publicações)
+    // 3D. Publicações & OAB: Seleção/Importação 93 Tribunais + Sem READ_ONLY_SAFE_MODE + DataJud + MCP + Jusbrasil (sem "master") + PJe API
     await clickNav(page, "publicacoes", device);
+    await page.getByTestId("oab-93-courts-discovery").waitFor({ state: "visible" });
+    await page.getByTestId("coverage-93-badge").waitFor({ state: "visible" });
+    await page.getByTestId("toggle-93-branches-btn").click();
+    await page.getByTestId("branches-93-grid").waitFor({ state: "visible" });
+    const pubBody = await page.locator("body").innerText();
+    if (/READ_ONLY_SAFE_MODE\s*=\s*true/i.test(pubBody)) {
+      throw new Error("Texto READ_ONLY_SAFE_MODE = true ainda aparece em Publicações & OAB!");
+    }
+    await assertNoHorizontalOverflow(page, `${device.name} - Painel 93 Tribunais Publicações`);
+
     await page.getByTestId("pub-subtab-datajud").click();
     await page.getByTestId("datajud-panel").waitFor({ state: "visible" });
     await page.getByTestId("pub-subtab-mcp-juridico").click();
@@ -285,6 +294,12 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("mcp-run-tool-btn").click();
     await page.getByTestId("mcp-tool-result").waitFor({ state: "visible" });
     await page.getByTestId("pub-subtab-jusbrasil").click();
+    await page.getByRole("button", { name: /Por Nome \/ Jurisprudência/i }).click();
+    const jusNameVal = await page.getByTestId("jusbrasil-name-input").inputValue();
+    if (/master/i.test(jusNameVal)) {
+      throw new Error(`Campo de busca Jusbrasil veio preenchido com "${jusNameVal}"!`);
+    }
+    await page.getByRole("button", { name: /Por OAB \+ Estado/i }).click();
     await page.getByTestId("jusbrasil-search-submit").click();
     await page.getByTestId("jusbrasil-search-notice").waitFor({ state: "visible" });
 
@@ -294,9 +309,20 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("pje-event-test-btn").click();
     await page.getByTestId("pje-event-response").getByText(/"pje-exchange"/).waitFor({ state: "visible" });
 
-    // 3E. Agenda (Integrações Google/iCloud/Drive/Email/WhatsApp) + Calculadora Determinística
+    // 3E. Agenda (Google + WhatsApp, sem iCloud/E-mail, com Criar e Apagar) + Calculadora Determinística
     await clickNav(page, "agenda", device);
     await page.getByTestId("agenda-cloud-sync-card").waitFor({ state: "visible" });
+    await page.getByTestId("calendar-new-event-btn").click();
+    await page.getByPlaceholder(/Título \(ex\.:/i).fill("Audiência Teste E2E");
+    await page.getByPlaceholder(/Local ou link/i).fill("Sala Virtual 1");
+    await page.getByRole("button", { name: /Salvar Evento/i }).click();
+    await page.getByText("Audiência Teste E2E").first().waitFor({ state: "visible" });
+    const agendaText = await page.getByTestId("agenda-cloud-sync-card").innerText();
+    if (/\biCloud\b/i.test(agendaText)) {
+      throw new Error("Opção iCloud ainda aparece na Agenda!");
+    }
+    await page.getByTestId("calendar-delete-event-btn").first().click();
+    await page.getByText(/apagado da agenda/i).waitFor({ state: "visible" });
     await assertNoHorizontalOverflow(page, `${device.name} - Agenda Integrações`);
     await page.getByTestId("subtab-calculadora").click();
     await page.getByRole("button", { name: /Calcular Data Fatal Determinística/i }).click();

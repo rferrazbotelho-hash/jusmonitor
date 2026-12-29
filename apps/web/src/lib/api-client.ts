@@ -486,6 +486,10 @@ export const jusApi = {
     return browserWorkspace.toggleEvent(id);
   },
 
+  async deleteEvent(id: string): Promise<void> {
+    browserWorkspace.deleteEvent(id);
+  },
+
   async createFinancialEntry(body: CreateFinancialEntryInput): Promise<ApiFinancialRecord> {
     return browserWorkspace.createFinancialEntry(body);
   },

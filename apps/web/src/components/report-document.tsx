@@ -42,7 +42,7 @@ export function ReportDocument({ deadlines, intimations }: ReportDocumentProps) 
             <div>Cobertura: 93 Tribunais CNJ (PJe · JPE · eproc · SEEU · e-SAJ · PROJUDI)</div>
             <div className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 border border-emerald-200">
               <ShieldCheck className="h-3.5 w-3.5" />
-              READ_ONLY_SAFE_MODE = true
+              Modo Somente Leitura (Anti-Ciência)
             </div>
           </div>
         </div>

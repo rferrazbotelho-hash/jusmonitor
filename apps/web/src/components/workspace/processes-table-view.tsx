@@ -5,17 +5,14 @@ import {
   buildJusbrasilProcessUrl,
   buildValidCnjNumber,
   parseCnjNumber,
-  type BrazilianUf,
   type CountingRegime,
   type JudicialSystem,
-  type UnifiedProcessSearchHit,
 } from "@jusmonitor/shared";
 import {
   jusApi,
   type ApiClientRecord,
   type ApiProcessRecord,
 } from "@/lib/api-client";
-import { OabDiscoveredProcessesPanel } from "@/components/workspace/oab-discovered-processes-panel";
 import { triggerFileDownload } from "@/lib/report-export";
 import { formatDateBr } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -39,15 +36,9 @@ import {
 interface ProcessesTableViewProps {
   processes: ApiProcessRecord[];
   clients: ApiClientRecord[];
-  oabNumber: string;
-  oabUf: BrazilianUf;
-  lawyerName: string;
-  antiCienciaOn: boolean;
-  deepSearchTrigger: number;
   onSelectProcess: (process: ApiProcessRecord) => void;
   onProcessCreated: (process: ApiProcessRecord) => void;
   onProcessUpdated: (process: ApiProcessRecord) => void;
-  onImportProcesses: (hits: UnifiedProcessSearchHit[]) => Promise<number> | number;
   onOpenAutoSearch: () => void;
   onOpenTokenA3: (process: ApiProcessRecord) => void;
   onOpenOabSearch: () => void;
@@ -57,15 +48,9 @@ interface ProcessesTableViewProps {
 export function ProcessesTableView({
   processes,
   clients,
-  oabNumber,
-  oabUf,
-  lawyerName,
-  antiCienciaOn,
-  deepSearchTrigger,
   onSelectProcess,
   onProcessCreated,
   onProcessUpdated,
-  onImportProcesses,
   onOpenAutoSearch,
   onOpenTokenA3,
   onOpenOabSearch,
@@ -265,24 +250,11 @@ export function ProcessesTableView({
         </div>
       </div>
 
-      {/* Painel obrigatório integrado: TODOS os processos existentes nos 93 tribunais para seleção e importação */}
-      <OabDiscoveredProcessesPanel
-        oabNumber={oabNumber}
-        oabUf={oabUf}
-        lawyerName={lawyerName}
-        antiCienciaOn={antiCienciaOn}
-        deepSearchTrigger={deepSearchTrigger}
-        existingCnjNumbers={processes.map((p) => p.cnjNumber)}
-        onImportProcesses={onImportProcesses}
-        onOpenTokenA3={onOpenTokenA3}
-        onOpenAutoSearchModal={onOpenAutoSearch}
-      />
-
-      {/* Separador visual claro: Minha Carteira Importada */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+      {/* Cabeçalho da Carteira */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-bold text-slate-800">
-            Minha Carteira Importada ({processes.length})
+            Minha Carteira ({processes.length})
           </h3>
           <span className="text-[11px] text-slate-500">
             Gerencie prazos, documentos, tarefas e históricos dos seus processos ativos

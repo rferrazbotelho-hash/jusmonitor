@@ -70,7 +70,7 @@ export function JusbrasilPanel({
   const [cnjNumber, setCnjNumber] = useState("");
   const [oabNumber, setOabNumber] = useState(initialOabNumber);
   const [uf, setUf] = useState<BrazilianUf>(initialUf || "MG");
-  const [queryText, setQueryText] = useState(lawyerName || "");
+  const [queryText, setQueryText] = useState("");
 
   const [searching, setSearching] = useState(false);
   const [result, setResult] = useState<JusbrasilIntegrationResponse | null>(null);
@@ -214,6 +214,9 @@ export function JusbrasilPanel({
             <div className="flex gap-2">
               <input
                 type="password"
+                name="jusbrasil_api_token"
+                autoComplete="new-password"
+                data-lpignore="true"
                 data-testid="jusbrasil-token-input"
                 value={apiToken}
                 onChange={(e) => setApiToken(e.target.value)}
@@ -319,6 +322,8 @@ export function JusbrasilPanel({
                   <div className="sm:col-span-4">
                     <input
                       type="text"
+                      name="jusbrasil_oab_search"
+                      autoComplete="off"
                       value={oabNumber}
                       onChange={(e) => setOabNumber(e.target.value)}
                       placeholder="Número da OAB"
@@ -344,6 +349,8 @@ export function JusbrasilPanel({
                 <div className="sm:col-span-9">
                   <input
                     type="text"
+                    name="jusbrasil_cnj_search"
+                    autoComplete="off"
                     value={cnjNumber}
                     onChange={(e) => setCnjNumber(e.target.value)}
                     placeholder="Ex.: 0010738-26.2025.5.03.0046"
@@ -355,6 +362,9 @@ export function JusbrasilPanel({
                 <div className="sm:col-span-9">
                   <input
                     type="text"
+                    name="jusbrasil_name_search"
+                    autoComplete="off"
+                    data-testid="jusbrasil-name-input"
                     value={queryText}
                     onChange={(e) => setQueryText(e.target.value)}
                     placeholder="Nome do advogado, parte ou tema de jurisprudência"

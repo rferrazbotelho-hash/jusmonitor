@@ -119,8 +119,36 @@ const READ_ONLY_SAFE_MODE = true;
 const TOTAL_BRAZILIAN_COURTS = 93;
 
 let mainWindow = null;
+let whatsappMirrorWindow = null;
 let nextServerProc = null;
 let agentServer = null;
+
+function openWhatsappMirrorWindow() {
+  if (whatsappMirrorWindow && !whatsappMirrorWindow.isDestroyed()) {
+    whatsappMirrorWindow.focus();
+    return;
+  }
+  whatsappMirrorWindow = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    title: "JusMonitor — WhatsApp Web Espelhado",
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: "persist:jusmonitor-whatsapp",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  // User-Agent Chrome atualizado exigido pelo web.whatsapp.com
+  whatsappMirrorWindow.webContents.setUserAgent(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+  );
+  whatsappMirrorWindow.loadURL("https://web.whatsapp.com/");
+  whatsappMirrorWindow.on("closed", () => {
+    whatsappMirrorWindow = null;
+  });
+}
 
 // Garante instância única no Windows
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -323,6 +351,29 @@ function startEmbeddedLocalAgent() {
           }
         })();
       });
+      return;
+    }
+
+    if (req.url === "/agent/whatsapp/open-mirror" && req.method === "POST") {
+      try {
+        openWhatsappMirrorWindow();
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            opened: true,
+            mode: "DESKTOP_MIRROR",
+            notice: "WhatsApp Web espelhado aberto internamente no JusMonitor Desktop com sessão salva.",
+          })
+        );
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(
+          JSON.stringify({
+            opened: false,
+            notice: err instanceof Error ? err.message : "Erro ao abrir espelho WhatsApp Web.",
+          })
+        );
+      }
       return;
     }
 

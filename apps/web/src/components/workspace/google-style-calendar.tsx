@@ -12,7 +12,6 @@ import {
   type WorkspaceProfile,
 } from "@/lib/api-client";
 import {
-  buildEventEmailUrl,
   buildGoogleCalendarUrl,
   buildWhatsappShareUrl,
   downloadAllEventsIcs,
@@ -32,10 +31,9 @@ import {
   Download,
   ExternalLink,
   HardDrive,
-  Mail,
   MessageCircle,
   Plus,
-  Smartphone,
+  Trash2,
   X,
 } from "lucide-react";
 
@@ -81,6 +79,7 @@ export function GoogleStyleCalendar({
   clients,
   onEventCreated,
   onEventToggled,
+  onEventDeleted,
   onUpdateSyncConfig,
   onLogWhatsappShare,
 }: {
@@ -91,6 +90,7 @@ export function GoogleStyleCalendar({
   clients: ApiClientRecord[];
   onEventCreated: (ev: ApiEventRecord) => void;
   onEventToggled: (ev: ApiEventRecord) => void;
+  onEventDeleted: (id: string) => void;
   onUpdateSyncConfig: (patch: Partial<CloudSyncConfig>) => Promise<void>;
   onLogWhatsappShare: (entry: {
     targetType: "CLIENT" | "AGENDA" | "ALERT";
@@ -199,10 +199,10 @@ export function GoogleStyleCalendar({
       });
       onEventCreated(created);
       setSelectedDay(evDate);
-      if (sync.autoGenerateCalendarOnCreate && (sync.icloudEnabled || sync.googleCalendarEnabled)) {
+      if (sync.autoGenerateCalendarOnCreate && sync.googleCalendarEnabled) {
         downloadEventIcs(created, recipientEmail);
         setSyncNotice(
-          `Compromisso "${created.title}" agendado! Arquivo .ics gerado automaticamente (Google Agenda / iPhone iCloud).`
+          `Compromisso "${created.title}" agendado! Arquivo .ics gerado automaticamente para o Google Agenda.`
         );
       } else {
         setSyncNotice(`Compromisso "${created.title}" adicionado à agenda.`);
@@ -291,17 +291,17 @@ export function GoogleStyleCalendar({
             onClick={() => setShowSyncSettings((v) => !v)}
           >
             <Cloud className="h-3.5 w-3.5 text-[#0088e8]" />
-            Google / iCloud
+            Google Agenda
           </Button>
         </div>
       </div>
 
-      {/* Painel recolhível de Sincronização (Google Agenda, iPhone iCloud, Drive, E-mail) */}
+      {/* Painel recolhível de Sincronização (Google Agenda & Google Drive) */}
       {showSyncSettings && (
         <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-sky-950">
-              Sincronização Automática — Google Agenda, iPhone iCloud, Google Drive &amp; E-mail
+              Integração Google Agenda &amp; Google Drive
             </span>
             <a
               href="https://calendar.google.com/"
@@ -326,22 +326,13 @@ export function GoogleStyleCalendar({
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
                 type="checkbox"
-                checked={sync.icloudEnabled}
-                onChange={(e) => void onUpdateSyncConfig({ icloudEnabled: e.target.checked })}
-                className="accent-[#0088e8]"
-              />
-              iPhone iCloud (.ics)
-            </label>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={sync.autoGenerateCalendarOnCreate}
                 onChange={(e) =>
                   void onUpdateSyncConfig({ autoGenerateCalendarOnCreate: e.target.checked })
                 }
                 className="accent-[#0088e8]"
               />
-              Gerar .ics ao criar
+              Exportar .ics para Google Agenda ao criar
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -350,11 +341,11 @@ export function GoogleStyleCalendar({
               variant="outline"
               onClick={() => {
                 downloadAllEventsIcs(events, recipientEmail);
-                setSyncNotice("Agenda completa (.ics) baixada para iPhone iCloud / Google Agenda.");
+                setSyncNotice("Agenda completa (.ics) baixada para importar no Google Agenda.");
               }}
             >
               <Download className="h-3.5 w-3.5 text-[#0088e8]" />
-              Exportar .ics (Google / iCloud)
+              Exportar .ics (Google Agenda)
             </Button>
             <Button
               size="sm"
@@ -529,9 +520,24 @@ export function GoogleStyleCalendar({
                           {formatDateTimeBr(ev.startsAt)} · {ev.locationOrLink}
                         </div>
                       </div>
-                      <Badge variant={ev.completed ? "success" : "info"}>
-                        {ev.completed ? "Realizado" : ev.type.replaceAll("_", " ")}
-                      </Badge>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant={ev.completed ? "success" : "info"}>
+                          {ev.completed ? "Realizado" : ev.type.replaceAll("_", " ")}
+                        </Badge>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            await jusApi.deleteEvent(ev.id);
+                            onEventDeleted(ev.id);
+                            setSyncNotice(`Compromisso "${ev.title}" apagado da agenda.`);
+                          }}
+                          title="Apagar agendamento"
+                          className="rounded-md border border-red-200 p-1 text-red-600 hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))
                 )}
@@ -600,19 +606,34 @@ export function GoogleStyleCalendar({
                           {ev.startsAt.slice(11, 16)} · {ev.locationOrLink}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const updated = await jusApi.toggleEvent(ev.id);
-                          onEventToggled(updated);
-                        }}
-                        title="Marcar realizado"
-                        className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const updated = await jusApi.toggleEvent(ev.id);
+                            onEventToggled(updated);
+                          }}
+                          title="Marcar realizado"
+                          className="rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="calendar-delete-event-btn"
+                          onClick={async () => {
+                            await jusApi.deleteEvent(ev.id);
+                            onEventDeleted(ev.id);
+                            setSyncNotice(`Compromisso "${ev.title}" apagado da agenda.`);
+                          }}
+                          title="Apagar agendamento"
+                          className="rounded-md border border-red-200 p-1.5 text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
                       <a
                         href={buildGoogleCalendarUrl(ev, recipientEmail)}
                         target="_blank"
@@ -621,21 +642,6 @@ export function GoogleStyleCalendar({
                       >
                         <CalendarDays className="h-3 w-3" />
                         Google
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => downloadEventIcs(ev, recipientEmail)}
-                        className="inline-flex h-7 items-center gap-1 rounded border border-slate-200 bg-white px-2 text-[10px] font-medium text-slate-700 cursor-pointer"
-                      >
-                        <Smartphone className="h-3 w-3" />
-                        iCloud
-                      </button>
-                      <a
-                        href={buildEventEmailUrl(ev, recipientEmail, profile)}
-                        className="inline-flex h-7 items-center gap-1 rounded border border-slate-200 bg-white px-2 text-[10px] font-medium text-slate-700"
-                      >
-                        <Mail className="h-3 w-3 text-[#0088e8]" />
-                        E-mail
                       </a>
                       {profile.whatsappConfig.enabled && (
                         <a
@@ -656,6 +662,18 @@ export function GoogleStyleCalendar({
                           WhatsApp
                         </a>
                       )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await jusApi.deleteEvent(ev.id);
+                          onEventDeleted(ev.id);
+                          setSyncNotice(`Compromisso "${ev.title}" apagado da agenda.`);
+                        }}
+                        className="ml-auto inline-flex h-7 items-center gap-1 rounded border border-red-200 bg-red-50/70 px-2 text-[10px] font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Apagar
+                      </button>
                     </div>
                   </div>
                 );

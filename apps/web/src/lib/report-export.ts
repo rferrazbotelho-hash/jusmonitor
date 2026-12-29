@@ -74,7 +74,7 @@ export function buildReportHtmlDocument(
   <h1>JusMonitor — Relatório Nacional de Prazos e Atos Processuais</h1>
   <div class="meta">
     ${escapeHtml(MOCK_OFFICE_NAME)} | Gerado em: ${escapeHtml(generatedAt)}<br/>
-    Cobertura Nacional: 93 Tribunais/Órgãos CNJ (PJe, JPE, eproc, SEEU, e-SAJ, PROJUDI) | READ_ONLY_SAFE_MODE = true
+    Cobertura Nacional: 93 Tribunais/Órgãos CNJ (PJe, JPE, eproc, SEEU, e-SAJ, PROJUDI) | Modo Somente Leitura
   </div>
 
   <div class="banner">

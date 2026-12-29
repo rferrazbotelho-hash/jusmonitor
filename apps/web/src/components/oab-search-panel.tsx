@@ -282,10 +282,6 @@ export function OabSearchPanel({
                 93 tribunais do Brasil em modo somente leitura (sem disparar ciência).
               </CardDescription>
             </div>
-            <Badge variant="success">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              READ_ONLY_SAFE_MODE = true
-            </Badge>
           </div>
         </CardHeader>
 

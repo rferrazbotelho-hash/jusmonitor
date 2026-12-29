@@ -813,6 +813,12 @@ export const browserWorkspace = {
     return ev;
   },
 
+  deleteEvent(id: string): void {
+    const state = loadState();
+    state.events = state.events.filter((e) => e.id !== id);
+    saveState(state);
+  },
+
   createFinancialEntry(input: CreateFinancialEntryInput): ApiFinancialRecord {
     const state = loadState();
     const created: ApiFinancialRecord = {
