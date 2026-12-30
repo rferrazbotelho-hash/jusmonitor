@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  FileSearch,
   FileSignature,
   FileText,
   FolderOpen,
@@ -36,6 +37,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { RaioXPreProtocoloPanel } from "@/components/workspace/raio-x-panel";
 
 interface DocumentsHubProps {
   activeOabLabel: string;
@@ -58,7 +60,7 @@ export function DocumentsHub({
   onCreated,
   onDeleted,
 }: DocumentsHubProps) {
-  const [subTab, setSubTab] = useState<"meus" | "contratos" | "clientes">("meus");
+  const [subTab, setSubTab] = useState<"meus" | "contratos" | "clientes" | "raio-x">("meus");
   const [search, setSearch] = useState("");
 
   // Upload modal state
@@ -357,6 +359,19 @@ export function DocumentsHub({
             <Users className="h-3.5 w-3.5" />
             Modelos para Clientes ({clientTemplates.length})
           </button>
+          <button
+            type="button"
+            data-testid="docs-tab-raio-x"
+            onClick={() => setSubTab("raio-x")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold cursor-pointer ${
+              subTab === "raio-x"
+                ? "bg-indigo-600 text-white"
+                : "bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+            }`}
+          >
+            <FileSearch className="h-3.5 w-3.5" />
+            Raio X Pré-Protocolo
+          </button>
         </div>
 
         {subTab === "meus" && (
@@ -507,6 +522,9 @@ export function DocumentsHub({
           ))}
         </div>
       )}
+
+      {/* ABA 4: RAIO X PRÉ-PROTOCOLO */}
+      {subTab === "raio-x" && <RaioXPreProtocoloPanel documents={documents} />}
 
       {/* MODAL DE UPLOAD DE DOCUMENTO COM "DO QUE SE TRATA" */}
       {uploadOpen && (

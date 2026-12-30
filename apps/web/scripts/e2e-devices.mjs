@@ -206,6 +206,34 @@ async function runTestsForDevice(browser, device) {
     await page.getByTestId("docs-tab-clientes").click();
     await page.getByTestId("use-template-tpl-cliente-procuracao").waitFor({ state: "visible" });
 
+    // Raio X Pré-Protocolo (auditoria determinística local)
+    await page.getByTestId("docs-tab-raio-x").click();
+    await page.getByTestId("raio-x-panel").waitFor({ state: "visible" });
+    await page.getByTestId("raio-x-label-input").fill("Petição Teste E2E");
+    await page.getByTestId("raio-x-text-input").fill(
+      [
+        "EXCELENTÍSSIMO SENHOR JUIZ DA VARA CÍVEL DE [CIDADE]",
+        "JOÃO DA SILVA, brasileiro, CPF 123.456.789-00, propõe ação contra EMPRESA MODELO LTDA, CNPJ 11.222.333/0001-99.",
+        "1. DOS FATOS",
+        "No dia 31/02/2026 o autor pagou a quantia de R$ 5.000,00 (quatro mil reais), conforme doc. 3.",
+        "A Súmula 479 do STJ ampara o pedido inicial apresentado neste processo judicial brasileiro.",
+        "3. DOS PEDIDOS",
+        "a) citação da ré para contestar a ação;",
+        "c) condenação ao pagamento total da obrigação.",
+        "Belo Horizonte/MG, 15 de maio de 2025.",
+        "OAB/MG 000000",
+      ].join("\n")
+    );
+    await page.getByTestId("raio-x-attachments-input").fill("1 - Procuração");
+    await page.getByTestId("raio-x-run-btn").click();
+    await page.getByTestId("raio-x-report").waitFor({ state: "visible" });
+    const gravesCount = Number(await page.getByTestId("raio-x-graves-count").innerText());
+    if (!(gravesCount >= 5)) {
+      throw new Error(`Raio X esperava >= 5 achados graves, encontrou ${gravesCount}`);
+    }
+    await page.getByTestId("raio-x-closing-notice").waitFor({ state: "visible" });
+    await assertNoHorizontalOverflow(page, `${device.name} - Raio X Pré-Protocolo`);
+
     // Testar isolamento rigoroso por OAB: trocar para OAB/SP 222333 (fluxo completo 3 etapas)
     await page.getByTestId("topbar-oab-btn").click();
     await page.getByTestId("setup-oab-input").fill("222333");
